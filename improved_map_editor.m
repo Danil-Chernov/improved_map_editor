@@ -2639,18 +2639,8 @@ end
     newline = char(10);
     xmlContent = '';
     
-    % Проверяем, есть ли что экспортировать
-    hasBuildings = ~isempty(points);
-    hasResources = ~isempty(resourcePoints);
-    hasStarts = ~isempty(startPoints);
-    
-    % Открываем общую обёртку для зданий (даже если их нет, но нужно для структуры)
-    if hasBuildings
-        xmlContent = ['    <CASTMEMBER type="Group" name="Mixed Groups">', newline];
-    end
-    
     % ===== MIXED GROUPS (здания) =====
-    if hasBuildings
+    if ~isempty(points)
         for g = 1:length(mixedGroups)
             groupName = mixedGroups{g};
             buildingIndices = groupBuildings{g};
@@ -2721,12 +2711,10 @@ end
             xmlContent = [xmlContent, '        <CAST_LANDSCAPES/>', newline, ...
                                      '      </CASTMEMBER>', newline];
         end
-        
-        xmlContent = [xmlContent, '    </CASTMEMBER>', newline];
     end
     
     % ===== РЕСУРСЫ (TIMONIUM) =====
-    if hasResources
+    if ~isempty(resourcePoints)
         for g = 1:length(resourceGroups)
             resIndices = resourceGroupData{g};
             if isempty(resIndices)
@@ -2800,7 +2788,7 @@ end
     end
     
     % ===== СТАРТОВЫЕ ТОЧКИ =====
-    if hasStarts
+    if ~isempty(startPoints)
         xmlContent = [xmlContent, '    <STARTS random="1">', newline];
         
         for i = 1:size(startPoints, 1)
