@@ -1,0 +1,3089 @@
+function point_plotter_gui()
+    % GUI приложение для рисования точек на сетке 128x128 с выбором цвета
+    % Поддерживает симметрию, вращательную симметрию для N игроков и экспорт в XML
+
+    % Создаем главное окно
+    fig = figure('Name', 'Интерактивный построитель точек', ...
+                 'NumberTitle', 'off', ...
+                 'Position', [100, 100, 1100, 800], ...
+                 'MenuBar', 'none', ...
+                 'ToolBar', 'none', ...
+                 'Resize', 'on', ...
+                 'CloseRequestFcn', @closeApp);
+    
+    % Определяем цвета (8 цветов)
+    colors = [
+        1 0 0;      % Красный
+        0 1 0;      % Зеленый
+        0 0 1;      % Синий
+        1 1 0;      % Желтый
+        1 0 1;      % Магента
+        0 1 1;      % Циан
+        1 0.5 0;    % Оранжевый
+        0.5 0 1     % Фиолетовый
+    ];
+    
+    colorNames = {'Красный', 'Зеленый', 'Синий', 'Желтый', ...
+                  'Магента', 'Циан', 'Оранжевый', 'Фиолетовый'};
+    
+    % Типы зданий
+    buildingTypes = {
+        'Condottieri Outpost', 'Аванпост кондотьеров';
+        'Engraver', 'Гравер';
+        'Fortress', 'Крепость';
+        'Tower', 'Башня';
+        'Barracks', 'Казармы';
+        'Temple', 'Храм';
+        'Market', 'Рынок';
+        'Mine', 'Шахта'
+    };
+    
+    % Типы защитников
+    defenderTypes = {
+        'Default', 'Обычный';
+        'Berserker', 'Берсерк';
+        'Renegade Musketeer', 'Мушкетер-ренегат';
+        'Scavenger Grunt', 'Мусорщик';
+        'Condottieri Soldier', 'Солдат кондотьер';
+        'Knight', 'Рыцарь';
+        'Archer', 'Лучник';
+        'Mage', 'Маг';
+        'Paladin', 'Паладин';
+        'Assassin', 'Ассасин'
+    };
+    
+    % Типы ресурсов
+    resourceTypes = {
+        'timonium', 'Тимониум';
+        'gold', 'Золото';
+        'stone', 'Камень';
+        'wood', 'Древесина';
+        'food', 'Еда'
+    };
+    
+    % Создаем оси для рисования с инвертированной Y
+    ax = axes('Parent', fig, ...
+              'Units', 'pixels', ...
+              'Position', [50, 60, 550, 540], ...
+              'XLim', [0, 128], ...
+              'YLim', [0, 128], ...
+              'XLimMode', 'manual', ...
+              'YLimMode', 'manual', ...
+              'Box', 'on', ...
+              'XTick', 0:16:128, ...
+              'YTick', 0:16:128, ...
+              'XGrid', 'on', ...
+              'YGrid', 'on', ...
+              'GridLineStyle', '--', ...
+              'GridAlpha', 0.3, ...
+              'FontSize', 10, ...
+              'DataAspectRatio', [1 1 1], ...
+              'PlotBoxAspectRatio', [1 1 1], ...
+              'YDir', 'reverse');
+    
+    xlabel(ax, 'X координата');
+    ylabel(ax, 'Y координата');
+    title(ax, 'Кликните на сетку для добавления точки', 'FontSize', 12);
+    axis(ax, 'equal');
+    hold(ax, 'on');
+    
+    % Рисуем линии симметрии
+    symLineX = line(ax, [64, 64], [0, 128], 'Color', [0.5, 0.5, 0.5], ...
+                    'LineStyle', '--', 'LineWidth', 1.5, 'Visible', 'off', 'Tag', 'symX');
+    symLineY = line(ax, [0, 128], [64, 64], 'Color', [0.5, 0.5, 0.5], ...
+                    'LineStyle', '--', 'LineWidth', 1.5, 'Visible', 'off', 'Tag', 'symY');
+    symLineDiag1 = line(ax, [0, 128], [0, 128], 'Color', [0.5, 0.5, 0.5], ...
+                        'LineStyle', ':', 'LineWidth', 1.5, 'Visible', 'off', 'Tag', 'symDiag1');
+    symLineDiag2 = line(ax, [0, 128], [128, 0], 'Color', [0.5, 0.5, 0.5], ...
+                        'LineStyle', ':', 'LineWidth', 1.5, 'Visible', 'off', 'Tag', 'symDiag2');
+    
+    set(ax, 'ActivePositionProperty', 'position');
+    
+    % Константы
+    SCALE_COORD = 768;  % Coord = Wcoord * 192 * 4
+    
+    % Переменные для хранения данных
+    points = [];
+    buildingData = {};
+    pointHandles = [];
+    textHandles = [];
+    pointCounter = 0;
+    currentColor = 1;
+    symXEnabled = false;
+    symYEnabled = false;
+    symDiag1Enabled = false;
+    symDiag2Enabled = false;
+    rotationSymmetryEnabled = false;
+    playerCount = 2;
+    
+    % Текущие настройки здания
+    currentBuildingType = 1;
+    currentDefenderType = 1;
+    currentDefenderCount = 2;
+    currentBuildingName = 'Village 0';
+    
+    % Переменная для списка защитников
+    defenderList = {'2 x Default', '1 x Berserker'};
+
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ РЕСУРСОВ ==========
+    resourceSize = 4;  % Размер залежи (3-12)
+    resourceGatherers = 4;  % Количество сборщиков (РАВЕН РАЗМЕРУ!)
+    resourceName = 'New Patch';
+    resourceMode = false;
+    resourceGroups = {'Resource'};  % Ячейковый массив с именами групп для ресурсов
+    resourceCurrentGroupIndex = 1;  % Индекс активной группы для ресурсов
+    resourceGroupData = {};  % Для каждой группы — массив индексов ресурсов
+    resourceGroupData{1} = [];  % Инициализируем первую группу
+    resourcePoints = [];  % Матрица [x, y, size, gatherers, groupIndex]
+    resourceHandles = [];
+    resourceTextHandles = [];
+    resourceCounter = 0;
+    
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ СВЯЗАННЫХ ТОЧЕК ==========
+    symmetryGroups = {};  % Массив групп симметрии
+    pointToGroup = [];    % Для каждой точки - индекс группы симметрии
+    
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ РЕЖИМОВ ==========
+    placeMode = false;  % Режим размещения зданий
+    resourceMode = false;  % Режим размещения ресурсов
+    selectMode = false;  % Режим выбора здания на карте
+    selectedBuilding = 0;  % Индекс выбранного здания
+    moveMode = false;  % Режим перемещения
+    moveTarget = 0;  % Индекс перемещаемого здания
+    lastAddedPoints = [];  % Индексы последних добавленных точек (для undo)
+   
+    
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ MIXED ГРУПП ==========
+    mixedGroups = {};  % Ячейковый массив с именами групп
+    currentGroupIndex = 1;  % Индекс активной группы
+    groupBuildings = {};  % Для каждой группы - массив индексов зданий
+    
+    % Создаем первую группу по умолчанию
+    mixedGroups{1} = 'Mix_group_unique_name';
+    groupBuildings{1} = [];
+    
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ СТАРТОВЫХ ТОЧЕК ==========
+    startPoints = [];  % Матрица [x, y, group]
+    startPointHandles = [];
+    startTextHandles = [];
+    startCounter = 0;
+    startGroup = 0;  % Группа стартовых точек (0-7)
+    startPointMode = false;
+    selectedStartPoint = 0;
+    
+    % ========== СОЗДАЕМ TABGROUP ==========
+    tabGroup = uitabgroup('Parent', fig, ...
+                          'Units', 'pixels', ...
+                          'Position', [630, 60, 420, 540]);
+    
+    % ========== ВКЛАДКА 1: ЦВЕТ И ЗДАНИЕ ==========
+    tab1 = uitab('Parent', tabGroup, 'Title', 'Цвет и здание');
+    
+    % Выбор цвета
+    uicontrol('Parent', tab1, ...
+              'Style', 'text', ...
+              'String', 'Выберите цвет:', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 490, 380, 22]);
+    
+    colorButtons = [];
+    for i = 1:8
+        row = floor((i-1)/4);
+        col = mod(i-1, 4);
+        
+        btn = uicontrol('Parent', tab1, ...
+                        'Style', 'pushbutton', ...
+                        'Units', 'pixels', ...
+                        'Position', [15 + col*90, 445 - row*40, 85, 30], ...
+                        'String', colorNames{i}, ...
+                        'BackgroundColor', colors(i,:), ...
+                        'ForegroundColor', 'white', ...
+                        'FontWeight', 'bold', ...
+                        'FontSize', 7, ...
+                        'UserData', i, ...
+                        'Callback', @(src,~) selectColor(src));
+        
+        if i == currentColor
+            set(btn, 'BackgroundColor', colors(i,:) * 0.7);
+        end
+        
+        colorButtons = [colorButtons, btn];
+    end
+    
+    % Разделительная линия
+    uicontrol('Parent', tab1, ...
+              'Style', 'text', ...
+              'String', '──────────────────────────────', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [15, 415, 380, 15]);
+    
+    % Настройки здания
+    uicontrol('Parent', tab1, ...
+              'Style', 'text', ...
+              'String', 'Настройки здания:', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 385, 380, 22]);
+    
+    % Тип здания
+    uicontrol('Parent', tab1, ...
+              'Style', 'text', ...
+              'String', 'Тип здания:', ...
+              'FontSize', 9, ...
+              'HorizontalAlignment', 'left', ...
+              'Units', 'pixels', ...
+              'Position', [15, 355, 70, 18]);
+    
+    buildingPopup = uicontrol('Parent', tab1, ...
+                              'Style', 'popupmenu', ...
+                              'String', buildingTypes(:,1), ...
+                              'Units', 'pixels', ...
+                              'Position', [90, 355, 300, 22], ...
+                              'Callback', @(~,~) selectBuilding());
+    
+    % Название
+    uicontrol('Parent', tab1, ...
+              'Style', 'text', ...
+              'String', 'Название:', ...
+              'FontSize', 9, ...
+              'HorizontalAlignment', 'left', ...
+              'Units', 'pixels', ...
+              'Position', [15, 325, 65, 18]);
+    
+    buildingNameEdit = uicontrol('Parent', tab1, ...
+                                 'Style', 'edit', ...
+                                 'String', 'Village 0', ...
+                                 'Units', 'pixels', ...
+                                 'Position', [85, 325, 305, 22], ...
+                                 'Callback', @(~,~) updateBuildingName());
+    
+    % Кнопка режима размещения
+    uicontrol('Parent', tab1, ...
+              'Style', 'pushbutton', ...
+              'String', 'Режим размещения', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 285, 180, 30], ...
+              'BackgroundColor', [0.7, 1, 0.7], ...
+              'Callback', @(~,~) togglePlaceMode());
+    
+    placeModeStatus = uicontrol('Parent', tab1, ...
+                               'Style', 'text', ...
+                               'String', 'Статус: ВЫКЛ', ...
+                               'FontSize', 10, ...
+                               'FontWeight', 'bold', ...
+                               'ForegroundColor', [1, 0, 0], ...
+                               'Units', 'pixels', ...
+                               'Position', [205, 288, 150, 25]);
+    
+    % Информация
+    uicontrol('Parent', tab1, ...
+              'Style', 'text', ...
+              'String', '──────────────────────────────', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [15, 268, 380, 15]);
+    
+    uicontrol('Parent', tab1, ...
+              'Style', 'text', ...
+              'String', 'Информация:', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 240, 380, 22]);
+    
+    infoText = uicontrol('Parent', tab1, ...
+                         'Style', 'text', ...
+                         'String', sprintf('Точек: 0\nПоследняя: -\nЦвет: -\nТип: -\nГруппа: %s', mixedGroups{1}), ...
+                         'FontSize', 9, ...
+                         'HorizontalAlignment', 'left', ...
+                         'Units', 'pixels', ...
+                         'Position', [25, 155, 370, 80]);
+    
+    % ========== ВКЛАДКА 2: ЗАЩИТНИКИ ==========
+    tab2 = uitab('Parent', tabGroup, 'Title', 'Защитники');
+    
+    % Выбор типа защитника
+    uicontrol('Parent', tab2, ...
+              'Style', 'text', ...
+              'String', 'Добавить защитника:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 460, 380, 25]);
+    
+    uicontrol('Parent', tab2, ...
+              'Style', 'text', ...
+              'String', 'Тип:', ...
+              'FontSize', 10, ...
+              'HorizontalAlignment', 'left', ...
+              'Units', 'pixels', ...
+              'Position', [15, 430, 40, 20]);
+    
+    defenderPopup = uicontrol('Parent', tab2, ...
+                              'Style', 'popupmenu', ...
+                              'String', defenderTypes(:,1), ...
+                              'Units', 'pixels', ...
+                              'Position', [60, 430, 220, 22], ...
+                              'Callback', @(~,~) selectDefender());
+    
+    uicontrol('Parent', tab2, ...
+              'Style', 'text', ...
+              'String', 'Кол-во:', ...
+              'FontSize', 10, ...
+              'HorizontalAlignment', 'left', ...
+              'Units', 'pixels', ...
+              'Position', [290, 430, 50, 20]);
+    
+    defenderCountEdit = uicontrol('Parent', tab2, ...
+                                  'Style', 'edit', ...
+                                  'String', '2', ...
+                                  'Units', 'pixels', ...
+                                  'Position', [340, 430, 50, 22], ...
+                                  'Callback', @(~,~) updateDefenderCount());
+    
+    % Кнопка добавления
+    uicontrol('Parent', tab2, ...
+              'Style', 'pushbutton', ...
+              'String', '+ Добавить в список', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 390, 180, 30], ...
+              'Callback', @(~,~) addDefender());
+    
+    % Кнопка удаления
+    uicontrol('Parent', tab2, ...
+              'Style', 'pushbutton', ...
+              'String', 'Удалить выбранного', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [210, 390, 180, 30], ...
+              'Callback', @(~,~) removeDefender());
+    
+    % Список защитников
+    uicontrol('Parent', tab2, ...
+              'Style', 'text', ...
+              'String', 'Состав защиты:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'HorizontalAlignment', 'left', ...
+              'Units', 'pixels', ...
+              'Position', [15, 350, 150, 25]);
+    
+    defenderListBox = uicontrol('Parent', tab2, ...
+                                'Style', 'listbox', ...
+                                'String', {'2 x Default', '1 x Berserker'}, ...
+                                'Units', 'pixels', ...
+                                'Position', [15, 195, 380, 150], ...
+                                'Max', 2);
+    
+    % ========== ВКЛАДКА 3: СИММЕТРИЯ ==========
+    tab3 = uitab('Parent', tabGroup, 'Title', 'Симметрия');
+    
+    uicontrol('Parent', tab3, ...
+              'Style', 'text', ...
+              'String', 'Осевая симметрия:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 460, 380, 25]);
+    
+    symXCheck = uicontrol('Parent', tab3, ...
+                         'Style', 'checkbox', ...
+                         'String', 'По оси X (x → 128-x)', ...
+                         'FontSize', 10, ...
+                         'Units', 'pixels', ...
+                         'Value', 0, ...
+                         'Position', [25, 425, 200, 25], ...
+                         'Callback', @(~,~) toggleSymX());
+    
+    symYCheck = uicontrol('Parent', tab3, ...
+                         'Style', 'checkbox', ...
+                         'String', 'По оси Y (y → 128-y)', ...
+                         'FontSize', 10, ...
+                         'Units', 'pixels', ...
+                         'Value', 0, ...
+                         'Position', [25, 390, 200, 25], ...
+                         'Callback', @(~,~) toggleSymY());
+    
+    symDiag1Check = uicontrol('Parent', tab3, ...
+                             'Style', 'checkbox', ...
+                             'String', 'По диагонали (x ↔ y)', ...
+                             'FontSize', 10, ...
+                             'Units', 'pixels', ...
+                             'Value', 0, ...
+                             'Position', [25, 355, 200, 25], ...
+                             'Callback', @(~,~) toggleSymDiag1());
+    
+    symDiag2Check = uicontrol('Parent', tab3, ...
+                             'Style', 'checkbox', ...
+                             'String', 'По диагонали (x → 128-y)', ...
+                             'FontSize', 10, ...
+                             'Units', 'pixels', ...
+                             'Value', 0, ...
+                             'Position', [25, 320, 220, 25], ...
+                             'Callback', @(~,~) toggleSymDiag2());
+    
+    % Разделительная линия
+    uicontrol('Parent', tab3, ...
+              'Style', 'text', ...
+              'String', '──────────────────────────────', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [15, 290, 380, 15]);
+    
+    % Вращательная симметрия
+    uicontrol('Parent', tab3, ...
+              'Style', 'text', ...
+              'String', 'Вращательная симметрия:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 260, 380, 25]);
+    
+    rotSymCheck = uicontrol('Parent', tab3, ...
+                           'Style', 'checkbox', ...
+                           'String', 'Включить вращательную симметрию', ...
+                           'FontSize', 10, ...
+                           'Units', 'pixels', ...
+                           'Value', 0, ...
+                           'Position', [25, 230, 200, 25], ...
+                           'Callback', @(~,~) toggleRotationSymmetry());
+    
+    uicontrol('Parent', tab3, ...
+              'Style', 'text', ...
+              'String', 'Количество игроков:', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [25, 195, 130, 20]);
+    
+    playerCountPopup = uicontrol('Parent', tab3, ...
+                                'Style', 'popupmenu', ...
+                                'String', {'2', '3', '4', '5', '6', '7', '8'}, ...
+                                'Units', 'pixels', ...
+                                'Position', [160, 195, 60, 22], ...
+                                'Value', 1, ...
+                                'Callback', @(~,~) updatePlayerCount());
+    
+    % Статус симметрии
+    uicontrol('Parent', tab3, ...
+              'Style', 'text', ...
+              'String', 'Статус:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 150, 380, 25]);
+    
+    symStatusText = uicontrol('Parent', tab3, ...
+                              'Style', 'text', ...
+                              'String', 'Симметрия выключена', ...
+                              'FontSize', 10, ...
+                              'HorizontalAlignment', 'left', ...
+                              'Units', 'pixels', ...
+                              'Position', [25, 120, 350, 25], ...
+                              'BackgroundColor', [0.95, 0.95, 0.95]);
+    
+    % ========== ВКЛАДКА 4: MIXED ГРУППЫ ==========
+    tab4 = uitab('Parent', tabGroup, 'Title', 'Mixed группы');
+    
+    % Список групп
+    uicontrol('Parent', tab4, ...
+              'Style', 'text', ...
+              'String', 'Список групп:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 460, 200, 25]);
+    
+    groupListBox = uicontrol('Parent', tab4, ...
+                             'Style', 'listbox', ...
+                             'String', mixedGroups, ...
+                             'Units', 'pixels', ...
+                             'Position', [15, 350, 380, 105], ...
+                             'Value', currentGroupIndex, ...
+                             'Callback', @(~,~) selectGroup());
+    
+    % Кнопка создания новой группы
+    uicontrol('Parent', tab4, ...
+              'Style', 'pushbutton', ...
+              'String', '+ Создать группу', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 310, 120, 30], ...
+              'Callback', @(~,~) createGroup());
+    
+    % Кнопка переименования группы
+    uicontrol('Parent', tab4, ...
+              'Style', 'pushbutton', ...
+              'String', 'Переименовать', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [145, 310, 120, 30], ...
+              'Callback', @(~,~) renameGroup());
+    
+    % Кнопка удаления группы
+    uicontrol('Parent', tab4, ...
+              'Style', 'pushbutton', ...
+              'String', 'Удалить группу', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [275, 310, 120, 30], ...
+              'BackgroundColor', [1, 0.8, 0.8], ...
+              'Callback', @(~,~) deleteGroup());
+    
+    % Информация о зданиях в группе
+    uicontrol('Parent', tab4, ...
+              'Style', 'text', ...
+              'String', 'Здания в группе:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 270, 200, 25]);
+    
+    groupBuildingsList = uicontrol('Parent', tab4, ...
+                                   'Style', 'listbox', ...
+                                   'String', {'(нет зданий)'}, ...
+                                   'Units', 'pixels', ...
+                                   'Position', [15, 130, 380, 135], ...
+                                   'Max', 2, ...
+                                   'Callback', @(~,~) selectBuildingFromGroupList());
+    
+    % Кнопка удалить выделенное здание из группы
+    uicontrol('Parent', tab4, ...
+              'Style', 'pushbutton', ...
+              'String', 'Удалить здание из группы', ...
+              'FontSize', 9, ...
+              'Units', 'pixels', ...
+              'Position', [15, 95, 180, 25], ...
+              'BackgroundColor', [1, 0.8, 0.8], ...
+              'Callback', @(~,~) removeBuildingFromGroup());
+    
+    % Кнопка переместить здание в другую группу
+    uicontrol('Parent', tab4, ...
+              'Style', 'pushbutton', ...
+              'String', 'Переместить в группу...', ...
+              'FontSize', 9, ...
+              'Units', 'pixels', ...
+              'Position', [205, 95, 190, 25], ...
+              'Callback', @(~,~) moveBuildingToGroup());
+    
+    % Информация о текущей группе
+    groupInfoText = uicontrol('Parent', tab4, ...
+                              'Style', 'text', ...
+                              'String', sprintf('Активная группа: %s\nЗданий: 0', mixedGroups{currentGroupIndex}), ...
+                              'FontSize', 10, ...
+                              'HorizontalAlignment', 'left', ...
+                              'Units', 'pixels', ...
+                              'Position', [15, 40, 380, 50]);
+    
+    % ========== ВКЛАДКА 5: СТАРТОВЫЕ ТОЧКИ ==========
+    tab5 = uitab('Parent', tabGroup, 'Title', 'Стартовые точки');
+    
+    % Настройки стартовых точек
+    uicontrol('Parent', tab5, ...
+              'Style', 'text', ...
+              'String', 'Настройки стартовых точек:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 460, 380, 25]);
+    
+    % Группа для новых стартовых точек
+    uicontrol('Parent', tab5, ...
+              'Style', 'text', ...
+              'String', 'Группа для новых точек:', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [25, 425, 150, 20]);
+    
+    newStartGroupPopup = uicontrol('Parent', tab5, ...
+                                  'Style', 'popupmenu', ...
+                                  'String', {'0', '1', '2', '3', '4', '5', '6', '7'}, ...
+                                  'Units', 'pixels', ...
+                                  'Position', [180, 425, 60, 22], ...
+                                  'Value', 1, ...
+                                  'Callback', @(~,~) updateNewStartGroup());
+    
+    % Кнопка добавления стартовой точки
+    uicontrol('Parent', tab5, ...
+              'Style', 'pushbutton', ...
+              'String', 'Режим добавления стартовых точек', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 380, 380, 30], ...
+              'BackgroundColor', [0.7, 0.9, 1], ...
+              'Callback', @(~,~) enableStartPointMode());
+    
+    % Список стартовых точек
+    uicontrol('Parent', tab5, ...
+              'Style', 'text', ...
+              'String', 'Список стартовых точек:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 340, 200, 25]);
+    
+    startPointsList = uicontrol('Parent', tab5, ...
+                               'Style', 'listbox', ...
+                               'String', {'(нет стартовых точек)'}, ...
+                               'Units', 'pixels', ...
+                               'Position', [15, 200, 380, 135], ...
+                               'Max', 2, ...
+                               'Callback', @(~,~) selectStartPoint());
+    
+    % Панель редактирования группы
+    uicontrol('Parent', tab5, ...
+              'Style', 'text', ...
+              'String', 'Изменить группу выбранной:', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [15, 170, 150, 20]);
+    
+    editGroupPopup = uicontrol('Parent', tab5, ...
+                              'Style', 'popupmenu', ...
+                              'String', {'0', '1', '2', '3', '4', '5', '6', '7'}, ...
+                              'Units', 'pixels', ...
+                              'Position', [170, 170, 60, 22], ...
+                              'Value', 1, ...
+                              'Callback', @(~,~) editStartPointGroup());
+    
+    % Кнопка удаления стартовой точки
+    uicontrol('Parent', tab5, ...
+              'Style', 'pushbutton', ...
+              'String', 'Удалить выбранную', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [250, 170, 140, 25], ...
+              'BackgroundColor', [1, 0.8, 0.8], ...
+              'Callback', @(~,~) removeStartPoint());
+    
+    % Кнопка очистки всех стартовых точек
+    uicontrol('Parent', tab5, ...
+              'Style', 'pushbutton', ...
+              'String', 'Очистить все', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [15, 135, 380, 25], ...
+              'BackgroundColor', [1, 0.7, 0.7], ...
+              'Callback', @(~,~) clearStartPoints());
+    
+    % Информация о стартовых точках
+    startInfoText = uicontrol('Parent', tab5, ...
+                             'Style', 'text', ...
+                             'String', 'Стартовых точек: 0 (макс. 8)', ...
+                             'FontSize', 10, ...
+                             'HorizontalAlignment', 'left', ...
+                             'Units', 'pixels', ...
+                             'Position', [15, 100, 380, 25]);
+    
+    % ========== ВКЛАДКА 6: ПЕРЕМЕЩЕНИЕ ==========
+    tab6 = uitab('Parent', tabGroup, 'Title', 'Перемещение');
+    
+    uicontrol('Parent', tab6, ...
+              'Style', 'text', ...
+              'String', 'Перемещение зданий:', ...
+              'FontSize', 11, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 460, 380, 25]);
+    
+    uicontrol('Parent', tab6, ...
+              'Style', 'text', ...
+              'String', 'Выберите здание из списка или кликните на карту:', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [25, 430, 350, 20]);
+    
+    % Список всех зданий
+    allBuildingsList = uicontrol('Parent', tab6, ...
+                                'Style', 'listbox', ...
+                                'String', {'(нет зданий)'}, ...
+                                'Units', 'pixels', ...
+                                'Position', [15, 280, 380, 145], ...
+                                'Max', 1, ...
+                                'Callback', @(~,~) selectBuildingFromAllList());
+    
+    % Кнопка "Выбрать на карте"
+    uicontrol('Parent', tab6, ...
+              'Style', 'pushbutton', ...
+              'String', 'Выбрать здание на карте (клик)', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 240, 380, 30], ...
+              'BackgroundColor', [0.8, 0.9, 1], ...
+              'Callback', @(~,~) enableSelectMode());
+    
+    % Кнопка "Начать перемещение"
+    uicontrol('Parent', tab6, ...
+              'Style', 'pushbutton', ...
+              'String', 'Начать перемещение выбранного', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [15, 200, 380, 30], ...
+              'BackgroundColor', [0.7, 1, 0.7], ...
+              'Callback', @(~,~) startMoveMode());
+    
+    % Информация о выбранном здании
+    moveInfoText = uicontrol('Parent', tab6, ...
+                            'Style', 'text', ...
+                            'String', 'Ничего не выбрано', ...
+                            'FontSize', 10, ...
+                            'HorizontalAlignment', 'left', ...
+                            'Units', 'pixels', ...
+                            'Position', [25, 160, 350, 30], ...
+                            'BackgroundColor', [0.95, 0.95, 0.95]);
+    
+    % Кнопка отмены перемещения
+    uicontrol('Parent', tab6, ...
+              'Style', 'pushbutton', ...
+              'String', 'Отменить перемещение', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', ...
+              'Position', [15, 120, 180, 25], ...
+              'BackgroundColor', [1, 0.9, 0.7], ...
+              'Callback', @(~,~) cancelMove());
+    
+    % Кнопка подтверждения перемещения
+    uicontrol('Parent', tab6, ...
+              'Style', 'pushbutton', ...
+              'String', 'Подтвердить перемещение', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [205, 120, 190, 25], ...
+              'BackgroundColor', [0.7, 1, 0.7], ...
+              'Callback', @(~,~) confirmMove());
+    
+    % Статус перемещения
+    moveStatusText = uicontrol('Parent', tab6, ...
+                              'Style', 'text', ...
+                              'String', 'Статус: ожидание', ...
+                              'FontSize', 10, ...
+                              'HorizontalAlignment', 'left', ...
+                              'Units', 'pixels', ...
+                              'Position', [25, 80, 350, 30]);
+    
+% ========== ВКЛАДКА 7: РЕСУРСЫ ==========
+tab7 = uitab('Parent', tabGroup, 'Title', 'Ресурсы');
+
+uicontrol('Parent', tab7, ...
+          'Style', 'text', ...
+          'String', 'Настройки ресурсов:', ...
+          'FontSize', 11, ...
+          'FontWeight', 'bold', ...
+          'Units', 'pixels', ...
+          'Position', [15, 490, 380, 25]);
+
+% Название ресурса
+uicontrol('Parent', tab7, ...
+          'Style', 'text', ...
+          'String', 'Название залежи:', ...
+          'FontSize', 10, ...
+          'Units', 'pixels', ...
+          'Position', [25, 460, 100, 20]);
+
+resourceNameEdit = uicontrol('Parent', tab7, ...
+                            'Style', 'edit', ...
+                            'String', 'New Patch', ...
+                            'Units', 'pixels', ...
+                            'Position', [130, 460, 120, 22], ...
+                            'Callback', @(~,~) updateResourceName());
+
+% Размер залежи (3-12)
+uicontrol('Parent', tab7, ...
+          'Style', 'text', ...
+          'String', 'Размер (3-12):', ...
+          'FontSize', 10, ...
+          'Units', 'pixels', ...
+          'Position', [25, 430, 80, 20]);
+
+resourceSizePopup = uicontrol('Parent', tab7, ...
+                             'Style', 'popupmenu', ...
+                             'String', {'3', '4', '5', '6', '7', '8', '9', '10', '11', '12'}, ...
+                             'Units', 'pixels', ...
+                             'Position', [110, 430, 60, 22], ...
+                             'Value', 2, ...
+                             'Callback', @(~,~) updateResourceSize());
+
+% Информация о размере и сборщиках
+resourceInfoLabel = uicontrol('Parent', tab7, ...
+                             'Style', 'text', ...
+                             'String', 'Сборщиков: 4, файл: timonium_04.xml', ...
+                             'FontSize', 9, ...
+                             'HorizontalAlignment', 'left', ...
+                             'Units', 'pixels', ...
+                             'Position', [180, 433, 200, 20]);
+
+% Разделитель
+uicontrol('Parent', tab7, ...
+          'Style', 'text', ...
+          'String', '──────────────────────────────', ...
+          'FontSize', 10, ...
+          'Units', 'pixels', ...
+          'Position', [15, 400, 380, 15]);
+
+% Управление группами ресурсов
+uicontrol('Parent', tab7, ...
+          'Style', 'text', ...
+          'String', 'Группы ресурсов:', ...
+          'FontSize', 11, ...
+          'FontWeight', 'bold', ...
+          'Units', 'pixels', ...
+          'Position', [15, 375, 380, 25]);
+
+% Список групп ресурсов
+resourceGroupListBox = uicontrol('Parent', tab7, ...
+                                'Style', 'listbox', ...
+                                'String', resourceGroups, ...
+                                'Units', 'pixels', ...
+                                'Position', [15, 250, 180, 120], ...
+                                'Value', resourceCurrentGroupIndex, ...
+                                'Callback', @(~,~) selectResourceGroup());
+
+% Кнопка создания группы
+uicontrol('Parent', tab7, ...
+          'Style', 'pushbutton', ...
+          'String', '+ Группа', ...
+          'FontSize', 9, ...
+          'Units', 'pixels', ...
+          'Position', [15, 220, 85, 25], ...
+          'Callback', @(~,~) createResourceGroup());
+
+% Кнопка удаления группы
+uicontrol('Parent', tab7, ...
+          'Style', 'pushbutton', ...
+          'String', 'Удалить', ...
+          'FontSize', 9, ...
+          'Units', 'pixels', ...
+          'Position', [110, 220, 85, 25], ...
+          'BackgroundColor', [1, 0.8, 0.8], ...
+          'Callback', @(~,~) deleteResourceGroup());
+
+% Список залежей в группе
+uicontrol('Parent', tab7, ...
+          'Style', 'text', ...
+          'String', 'Залежи в группе:', ...
+          'FontSize', 10, ...
+          'Units', 'pixels', ...
+          'Position', [210, 375, 180, 20]);
+
+resourceListBox = uicontrol('Parent', tab7, ...
+                           'Style', 'listbox', ...
+                           'String', {'(нет залежей)'}, ...
+                           'Units', 'pixels', ...
+                           'Position', [210, 250, 180, 120], ...
+                           'Max', 2);
+
+% Кнопка режима размещения
+uicontrol('Parent', tab7, ...
+          'Style', 'pushbutton', ...
+          'String', 'Режим размещения ресурсов', ...
+          'FontSize', 10, ...
+          'FontWeight', 'bold', ...
+          'Units', 'pixels', ...
+          'Position', [15, 185, 380, 30], ...
+          'BackgroundColor', [1, 0.8, 0.4], ...
+          'Callback', @(~,~) toggleResourceMode());
+
+resourceModeStatus = uicontrol('Parent', tab7, ...
+                              'Style', 'text', ...
+                              'String', 'Статус: ВЫКЛ', ...
+                              'FontSize', 10, ...
+                              'FontWeight', 'bold', ...
+                              'ForegroundColor', [1, 0, 0], ...
+                              'Units', 'pixels', ...
+                              'Position', [205, 148, 150, 25]);
+
+% Кнопка удаления ресурса
+uicontrol('Parent', tab7, ...
+          'Style', 'pushbutton', ...
+          'String', 'Удалить выбранный ресурс', ...
+          'FontSize', 9, ...
+          'Units', 'pixels', ...
+          'Position', [15, 145, 180, 25], ...
+          'BackgroundColor', [1, 0.8, 0.8], ...
+          'Callback', @(~,~) removeResource());
+
+% Кнопка очистки ресурсов в группе
+uicontrol('Parent', tab7, ...
+          'Style', 'pushbutton', ...
+          'String', 'Очистить группу', ...
+          'FontSize', 9, ...
+          'Units', 'pixels', ...
+          'Position', [205, 145, 190, 25], ...
+          'BackgroundColor', [1, 0.7, 0.7], ...
+          'Callback', @(~,~) clearResourcesInGroup());
+
+% Информация
+resourceInfoText = uicontrol('Parent', tab7, ...
+                            'Style', 'text', ...
+                            'String', 'Всего залежей: 0', ...
+                            'FontSize', 10, ...
+                            'HorizontalAlignment', 'left', ...
+                            'Units', 'pixels', ...
+                            'Position', [15, 115, 380, 25]);
+    
+    % ========== КНОПКИ ДЕЙСТВИЙ ==========
+    actionPanel = uipanel('Parent', fig, ...
+                          'Units', 'pixels', ...
+                          'Position', [630, 15, 420, 40], ...
+                          'BorderType', 'none');
+    
+    % Экспорт
+    uicontrol('Parent', actionPanel, ...
+              'Style', 'pushbutton', ...
+              'String', 'Экспорт в XML', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [5, 5, 125, 30], ...
+              'BackgroundColor', [0.7, 0.9, 1], ...
+              'Callback', @(~,~) exportToXML());
+    
+    % Очистка
+    uicontrol('Parent', actionPanel, ...
+              'Style', 'pushbutton', ...
+              'String', 'Очистить все', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [140, 5, 125, 30], ...
+              'BackgroundColor', [1, 0.8, 0.8], ...
+              'Callback', @(~,~) clearAll());
+    
+    % Удалить последнюю
+    uicontrol('Parent', actionPanel, ...
+              'Style', 'pushbutton', ...
+              'String', 'Удалить последнюю', ...
+              'FontSize', 10, ...
+              'FontWeight', 'bold', ...
+              'Units', 'pixels', ...
+              'Position', [275, 5, 125, 30], ...
+              'BackgroundColor', [0.9, 0.9, 0.9], ...
+              'Callback', @(~,~) undoLast());
+    
+    % Статус бар
+    statusBar = uicontrol('Parent', fig, ...
+                          'Style', 'text', ...
+                          'String', 'Готов к работе. Включите режим размещения для добавления зданий.', ...
+                          'HorizontalAlignment', 'left', ...
+                          'FontSize', 10, ...
+                          'BackgroundColor', [0.95, 0.95, 0.95], ...
+                          'Units', 'pixels', ...
+                          'Position', [50, 15, 550, 25]);
+    
+    % ========== ВЛОЖЕННЫЕ ФУНКЦИИ ==========
+    
+    function closeApp(~, ~)
+        if ~isempty(points) || ~isempty(resourcePoints)
+            choice = questdlg('Сохранить точки перед выходом?', ...
+                             'Сохранение', ...
+                             'Сохранить', 'Выйти без сохранения', 'Сохранить');
+            if strcmp(choice, 'Сохранить')
+                exportToXML();
+            end
+        end
+        delete(fig);
+    end
+    
+% ========== ФУНКЦИИ ДЛЯ РЕСУРСОВ ==========
+
+function updateResourceName()
+    resourceName = get(resourceNameEdit, 'String');
+end
+
+function updateResourceSize()
+    idx = get(resourceSizePopup, 'Value');
+    sizes = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    resourceSize = sizes(idx);
+    resourceGatherers = resourceSize;
+    set(resourceInfoLabel, 'String', sprintf('Сборщиков: %d, файл: timonium_%02d.xml', resourceGatherers, resourceSize));
+    set(statusBar, 'String', sprintf('Размер ресурса: %d, сборщиков: %d', resourceSize, resourceGatherers));
+end
+
+function selectResourceGroup()
+    idx = get(resourceGroupListBox, 'Value');
+    if idx <= length(resourceGroups)
+        resourceCurrentGroupIndex = idx;
+        updateResourceGroupDisplay();
+        set(statusBar, 'String', sprintf('Выбрана группа ресурсов: %s', resourceGroups{resourceCurrentGroupIndex}));
+    end
+end
+
+function createResourceGroup()
+    prompt = {'Введите имя группы для ресурсов:'};
+    dlgtitle = 'Создание группы ресурсов';
+    dims = [1 35];
+    definput = {'Resource_Group'};
+    answer = inputdlg(prompt, dlgtitle, dims, definput);
+    
+    if ~isempty(answer) && ~isempty(answer{1})
+        newName = answer{1};
+        if any(strcmp(resourceGroups, newName))
+            set(statusBar, 'String', sprintf('Группа "%s" уже существует!', newName));
+            return;
+        end
+        resourceGroups{end+1} = newName;
+        resourceGroupData{end+1} = [];
+        set(resourceGroupListBox, 'String', resourceGroups);
+        set(resourceGroupListBox, 'Value', length(resourceGroups));
+        resourceCurrentGroupIndex = length(resourceGroups);
+        updateResourceGroupDisplay();
+        set(statusBar, 'String', sprintf('Создана группа ресурсов: %s', newName));
+    end
+end
+
+function deleteResourceGroup()
+    idx = get(resourceGroupListBox, 'Value');
+    if idx > length(resourceGroups)
+        return;
+    end
+    
+    if length(resourceGroups) <= 1
+        set(statusBar, 'String', 'Нельзя удалить последнюю группу ресурсов!');
+        return;
+    end
+    
+    groupName = resourceGroups{idx};
+    groupResCount = length(resourceGroupData{idx});
+    
+    if groupResCount > 0
+        choice = questdlg(sprintf('Удалить группу "%s" и все %d залежей в ней?', groupName, groupResCount), ...
+                         'Подтверждение', ...
+                         'Да', 'Нет', 'Нет');
+        if ~strcmp(choice, 'Да')
+            return;
+        end
+        
+        % Удаляем залежи из этой группы (с конца)
+        resIndices = sort(resourceGroupData{idx}, 'descend');
+        for i = 1:length(resIndices)
+            removeResourceByIndex(resIndices(i));
+        end
+    end
+    
+    resourceGroups(idx) = [];
+    resourceGroupData(idx) = [];
+    
+    if resourceCurrentGroupIndex > length(resourceGroups)
+        resourceCurrentGroupIndex = length(resourceGroups);
+    end
+    
+    set(resourceGroupListBox, 'String', resourceGroups);
+    set(resourceGroupListBox, 'Value', resourceCurrentGroupIndex);
+    updateResourceGroupDisplay();
+    set(statusBar, 'String', sprintf('Группа ресурсов "%s" удалена', groupName));
+end
+
+function toggleResourceMode()
+    resourceMode = ~resourceMode;
+    if resourceMode
+        set(resourceModeStatus, 'String', 'Статус: ВКЛ', 'ForegroundColor', [0, 0.8, 0]);
+        if placeMode
+            placeMode = false;
+            set(placeModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+        end
+        if startPointMode
+            startPointMode = false;
+        end
+        if selectMode
+            selectMode = false;
+        end
+        set(ax, 'ButtonDownFcn', @addResourcePoint);
+        set(statusBar, 'String', sprintf('Режим размещения ресурсов включен. Группа: %s', resourceGroups{resourceCurrentGroupIndex}));
+    else
+        set(resourceModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+        set(ax, 'ButtonDownFcn', []);
+        set(statusBar, 'String', 'Режим размещения ресурсов выключен.');
+    end
+end
+
+function addResourcePoint(~, event)
+    if ~resourceMode
+        return;
+    end
+    
+    clickX = event.IntersectionPoint(1);
+    clickY = event.IntersectionPoint(2);
+    
+    if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128
+        return;
+    end
+    
+    x = round(clickX);
+    y = round(clickY);
+    x = max(0, min(128, x));
+    y = max(0, min(128, y));
+    
+    uniquePoints = [];
+    uniquePoints = addUniqueResourceToList(uniquePoints, x, y);
+    
+    if symXEnabled
+        symX = 128 - x;
+        uniquePoints = addUniqueResourceToList(uniquePoints, symX, y);
+    end
+    
+    if symYEnabled
+        symY = 128 - y;
+        uniquePoints = addUniqueResourceToList(uniquePoints, x, symY);
+    end
+    
+    if symXEnabled && symYEnabled
+        symX = 128 - x;
+        symY = 128 - y;
+        uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
+    end
+    
+    if symDiag1Enabled
+        uniquePoints = addUniqueResourceToList(uniquePoints, y, x);
+    end
+    
+    if symDiag2Enabled
+        symX = 128 - y;
+        symY = 128 - x;
+        uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
+    end
+    
+    if symDiag1Enabled && symDiag2Enabled
+        uniquePoints = addUniqueResourceToList(uniquePoints, 128-x, 128-y);
+    end
+    
+    if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+        uniquePoints = addUniqueResourceToList(uniquePoints, 128-y, x);
+        uniquePoints = addUniqueResourceToList(uniquePoints, y, 128-x);
+    end
+    
+    if rotationSymmetryEnabled && playerCount >= 2
+        center = 64;
+        dx = x - center;
+        dy = y - center;
+        angle = 2 * pi / playerCount;
+        
+        for k = 1:(playerCount - 1)
+            rotAngle = k * angle;
+            newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
+            newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
+            newX = round(center + newDx);
+            newY = round(center + newDy);
+            
+            if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                uniquePoints = addUniqueResourceToList(uniquePoints, newX, newY);
+            end
+        end
+    end
+    
+    for i = 1:size(uniquePoints, 1)
+        addSingleResource(uniquePoints(i, 1), uniquePoints(i, 2));
+    end
+    
+    set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+    set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+end
+
+function uniquePoints = addUniqueResourceToList(uniquePoints, x, y)
+    if x < 0 || x > 128 || y < 0 || y > 128
+        return;
+    end
+    
+    for i = 1:size(uniquePoints, 1)
+        if uniquePoints(i, 1) == x && uniquePoints(i, 2) == y
+            return;
+        end
+    end
+    
+    uniquePoints = [uniquePoints; x, y];
+end
+
+function addSingleResource(x, y)
+    resourceCounter = resourceCounter + 1;
+    resourcePoints = [resourcePoints; x, y, resourceSize, resourceGatherers, resourceCurrentGroupIndex];
+    
+    % Добавляем индекс в группу
+    resourceGroupData{resourceCurrentGroupIndex} = [resourceGroupData{resourceCurrentGroupIndex}, resourceCounter];
+    
+    % Рисуем ресурс как желтый ромб
+    h = plot(ax, x, y, 'd', ...
+             'MarkerSize', 14, ...
+             'MarkerFaceColor', [1, 0.8, 0], ...
+             'MarkerEdgeColor', 'k', ...
+             'LineWidth', 2, ...
+             'Tag', sprintf('resource_%d', resourceCounter));
+    resourceHandles = [resourceHandles, h];
+    
+    % Добавляем подпись с размером и группой
+    t = text(ax, x + 3, y + 3, sprintf('R%d [%d]', resourceCounter, resourceSize), ...
+             'FontSize', 7, ...
+             'FontWeight', 'bold', ...
+             'Color', [0.6, 0.4, 0], ...
+             'Tag', sprintf('resource_text_%d', resourceCounter));
+    resourceTextHandles = [resourceTextHandles, t];
+    
+    updateResourceGroupDisplay();
+    updateResourceList();
+    set(statusBar, 'String', sprintf('Добавлен ресурс #%d: (%d, %d) размер %d в группу "%s"', ...
+                 resourceCounter, x, y, resourceSize, resourceGroups{resourceCurrentGroupIndex}));
+end
+
+function updateResourceGroupDisplay()
+    if resourceCurrentGroupIndex <= length(resourceGroups)
+        % Обновляем список залежей в текущей группе
+        resIndices = resourceGroupData{resourceCurrentGroupIndex};
+        if isempty(resIndices)
+            set(resourceListBox, 'String', {'(нет залежей)'});
+        else
+            strings = {};
+            for i = 1:length(resIndices)
+                idx = resIndices(i);
+                if idx <= size(resourcePoints, 1)
+                    x = resourcePoints(idx, 1);
+                    y = resourcePoints(idx, 2);
+                    sizeVal = resourcePoints(idx, 3);
+                    strings{i} = sprintf('#%d: (%d, %d) разм.%d', idx, x, y, sizeVal);
+                end
+            end
+            set(resourceListBox, 'String', strings);
+        end
+    end
+end
+
+function updateResourceList()
+    % Считаем все залежи во всех группах
+    totalRes = 0;
+    for g = 1:length(resourceGroups)
+        totalRes = totalRes + length(resourceGroupData{g});
+    end
+    set(resourceInfoText, 'String', sprintf('Всего залежей: %d', totalRes));
+end
+
+function removeResource()
+    sel = get(resourceListBox, 'Value');
+    resIndices = resourceGroupData{resourceCurrentGroupIndex};
+    
+    if isempty(sel) || sel < 1 || sel > length(resIndices)
+        return;
+    end
+    
+    globalIdx = resIndices(sel);
+    removeResourceByIndex(globalIdx);
+end
+
+function removeResourceByIndex(globalIdx)
+    if globalIdx < 1 || globalIdx > size(resourcePoints, 1)
+        return;
+    end
+    
+    % Удаляем визуальные элементы
+    if globalIdx <= length(resourceHandles) && ishandle(resourceHandles(globalIdx))
+        delete(resourceHandles(globalIdx));
+    end
+    if globalIdx <= length(resourceTextHandles) && ishandle(resourceTextHandles(globalIdx))
+        delete(resourceTextHandles(globalIdx));
+    end
+    
+    % Удаляем из группы
+    groupIdx = resourcePoints(globalIdx, 5);
+    if groupIdx <= length(resourceGroupData)
+        found = find(resourceGroupData{groupIdx} == globalIdx);
+        if ~isempty(found)
+            resourceGroupData{groupIdx}(found) = [];
+        end
+    end
+    
+    % Корректируем индексы во всех группах
+    for g = 1:length(resourceGroupData)
+        for j = 1:length(resourceGroupData{g})
+            if resourceGroupData{g}(j) > globalIdx
+                resourceGroupData{g}(j) = resourceGroupData{g}(j) - 1;
+            end
+        end
+    end
+    
+    % Удаляем из общего массива
+    resourcePoints(globalIdx, :) = [];
+    resourceHandles(globalIdx) = [];
+    resourceTextHandles(globalIdx) = [];
+    resourceCounter = resourceCounter - 1;
+    
+    updateResourceGroupDisplay();
+    updateResourceList();
+    set(statusBar, 'String', sprintf('Ресурс #%d удален. Осталось: %d', globalIdx, size(resourcePoints, 1)));
+end
+
+function clearResourcesInGroup()
+    resIndices = resourceGroupData{resourceCurrentGroupIndex};
+    if isempty(resIndices)
+        set(statusBar, 'String', 'В группе нет залежей для очистки');
+        return;
+    end
+    
+    choice = questdlg(sprintf('Удалить все %d залежей из группы "%s"?', length(resIndices), resourceGroups{resourceCurrentGroupIndex}), ...
+                     'Подтверждение', ...
+                     'Да', 'Нет', 'Нет');
+    if ~strcmp(choice, 'Да')
+        return;
+    end
+    
+    sortedIndices = sort(resIndices, 'descend');
+    for i = 1:length(sortedIndices)
+        removeResourceByIndex(sortedIndices(i));
+    end
+    
+    updateResourceGroupDisplay();
+    updateResourceList();
+    set(statusBar, 'String', sprintf('Группа "%s" очищена', resourceGroups{resourceCurrentGroupIndex}));
+end
+
+function clearResources()
+    % Удаляет ВСЕ залежи во всех группах (для кнопки "Очистить все")
+    if resourceCounter == 0
+        return;
+    end
+    
+    choice = questdlg('Удалить ВСЕ залежи во всех группах?', 'Подтверждение', ...
+                     'Да', 'Нет', 'Нет');
+    if ~strcmp(choice, 'Да')
+        return;
+    end
+    
+    for i = resourceCounter:-1:1
+        removeResourceByIndex(i);
+    end
+    
+    set(statusBar, 'String', 'Все залежи удалены');
+end
+    
+    % ========== ФУНКЦИИ ДЛЯ СВЯЗАННЫХ ТОЧЕК ==========
+    
+    function groupIdx = createSymmetryGroup(pointIndices)
+        if isempty(symmetryGroups)
+            groupIdx = 1;
+        else
+            groupIdx = length(symmetryGroups) + 1;
+        end
+        symmetryGroups{groupIdx} = sort(pointIndices);
+        for idx = pointIndices
+            if idx <= length(pointToGroup)
+                pointToGroup(idx) = groupIdx;
+            else
+                pointToGroup(idx) = groupIdx;
+            end
+        end
+    end
+    
+    function groupIdx = getSymmetryGroup(pointIdx)
+        if pointIdx <= length(pointToGroup)
+            groupIdx = pointToGroup(pointIdx);
+        else
+            groupIdx = 0;
+        end
+    end
+    
+    function indices = getSymmetryGroupIndices(pointIdx)
+        groupIdx = getSymmetryGroup(pointIdx);
+        if groupIdx > 0 && groupIdx <= length(symmetryGroups)
+            indices = symmetryGroups{groupIdx};
+        else
+            indices = pointIdx;
+        end
+    end
+    
+    % ========== ФУНКЦИИ РЕЖИМА РАЗМЕЩЕНИЯ ==========
+    
+    function togglePlaceMode()
+        placeMode = ~placeMode;
+        if placeMode
+            set(placeModeStatus, 'String', 'Статус: ВКЛ', 'ForegroundColor', [0, 0.8, 0]);
+            set(ax, 'ButtonDownFcn', @addPoint);
+            set(statusBar, 'String', 'Режим размещения включен. Кликните на карту для добавления здания.');
+            if startPointMode
+                startPointMode = false;
+            end
+            if selectMode
+                selectMode = false;
+            end
+            if resourceMode
+                resourceMode = false;
+                set(resourceModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+            end
+        else
+            set(placeModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+            set(ax, 'ButtonDownFcn', []);
+            set(statusBar, 'String', 'Режим размещения выключен.');
+        end
+    end
+    
+    % ========== ФУНКЦИИ ДЛЯ ПЕРЕМЕЩЕНИЯ ==========
+    
+    function selectBuildingFromGroupList()
+        idx = get(groupListBox, 'Value');
+        if idx > length(mixedGroups)
+            return;
+        end
+        
+        sel = get(groupBuildingsList, 'Value');
+        if isempty(sel) || sel < 1
+            return;
+        end
+        
+        buildingIndices = groupBuildings{idx};
+        if sel > length(buildingIndices)
+            return;
+        end
+        
+        selectedBuilding = buildingIndices(sel);
+        updateMoveInfo();
+        highlightBuilding(selectedBuilding);
+        set(allBuildingsList, 'Value', selectedBuilding);
+    end
+    
+    function selectBuildingFromAllList()
+        sel = get(allBuildingsList, 'Value');
+        if isempty(sel) || sel < 1 || sel > size(points, 1)
+            return;
+        end
+        
+        selectedBuilding = sel;
+        updateMoveInfo();
+        highlightBuilding(selectedBuilding);
+        set(moveStatusText, 'String', sprintf('Статус: выбрано здание #%d', selectedBuilding));
+    end
+    
+    function enableSelectMode()
+        if isempty(points)
+            set(statusBar, 'String', 'Нет зданий для выбора!');
+            return;
+        end
+        selectMode = true;
+        if placeMode
+            placeMode = false;
+            set(placeModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+        end
+        if resourceMode
+            resourceMode = false;
+            set(resourceModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+        end
+        set(statusBar, 'String', 'Режим выбора здания. Кликните на здание на карте.');
+        set(moveStatusText, 'String', 'Статус: кликните на здание на карте');
+        set(fig, 'WindowButtonDownFcn', @selectBuildingByClick);
+    end
+    
+    function selectBuildingByClick(~, ~)
+        if ~selectMode
+            return;
+        end
+        
+        clickPos = get(fig, 'CurrentPoint');
+        
+        axPos = get(ax, 'Position');
+        xLim = get(ax, 'XLim');
+        yLim = get(ax, 'YLim');
+        
+        if clickPos(1) < axPos(1) || clickPos(1) > axPos(1) + axPos(3) || ...
+           clickPos(2) < axPos(2) || clickPos(2) > axPos(2) + axPos(4)
+            return;
+        end
+        
+        x = xLim(1) + (clickPos(1) - axPos(1)) / axPos(3) * (xLim(2) - xLim(1));
+        y = yLim(1) + (clickPos(2) - axPos(2)) / axPos(4) * (yLim(2) - yLim(1));
+        
+        x = round(x);
+        y = round(y);
+        
+        if x < 0 || x > 128 || y < 0 || y > 128
+            return;
+        end
+        
+        minDist = inf;
+        foundIdx = 0;
+        for i = 1:size(points, 1)
+            dx = points(i, 1) - x;
+            dy = points(i, 2) - y;
+            dist = sqrt(dx^2 + dy^2);
+            if dist < minDist && dist <= 20
+                minDist = dist;
+                foundIdx = i;
+            end
+        end
+        
+        if foundIdx > 0
+            selectedBuilding = foundIdx;
+            updateMoveInfo();
+            highlightBuilding(selectedBuilding);
+            set(statusBar, 'String', sprintf('Выбрано здание #%d', selectedBuilding));
+            set(moveStatusText, 'String', sprintf('Статус: выбрано здание #%d', selectedBuilding));
+            selectMode = false;
+            set(fig, 'WindowButtonDownFcn', []);
+            
+            updateAllBuildingsList();
+            set(allBuildingsList, 'Value', selectedBuilding);
+        else
+            set(statusBar, 'String', 'Здание не найдено. Попробуйте еще раз.');
+        end
+    end
+    
+    function highlightBuilding(idx)
+        for i = 1:length(pointHandles)
+            if ishandle(pointHandles(i))
+                set(pointHandles(i), 'MarkerEdgeColor', 'k', 'LineWidth', 1.5);
+            end
+        end
+        
+        if idx > 0 && idx <= length(pointHandles) && ishandle(pointHandles(idx))
+            groupIndices = getSymmetryGroupIndices(idx);
+            for i = groupIndices
+                if i <= length(pointHandles) && ishandle(pointHandles(i))
+                    set(pointHandles(i), 'MarkerEdgeColor', 'r', 'LineWidth', 3);
+                end
+            end
+        end
+    end
+    
+    function updateMoveInfo()
+        if selectedBuilding > 0 && selectedBuilding <= size(points, 1)
+            x = points(selectedBuilding, 1);
+            y = points(selectedBuilding, 2);
+            buildingInfo = buildingData{selectedBuilding};
+            groupIndices = getSymmetryGroupIndices(selectedBuilding);
+            if length(groupIndices) > 1
+                set(moveInfoText, 'String', sprintf('Здание #%d: (%d, %d) %s [связано: %d]', ...
+                              selectedBuilding, x, y, buildingInfo.buildingType, length(groupIndices)));
+            else
+                set(moveInfoText, 'String', sprintf('Здание #%d: (%d, %d) %s', ...
+                              selectedBuilding, x, y, buildingInfo.buildingType));
+            end
+        else
+            set(moveInfoText, 'String', 'Ничего не выбрано');
+        end
+    end
+    
+    function updateAllBuildingsList()
+        if isempty(points)
+            set(allBuildingsList, 'String', {'(нет зданий)'});
+            return;
+        end
+        
+        strings = {};
+        for i = 1:size(points, 1)
+            x = points(i, 1);
+            y = points(i, 2);
+            buildingInfo = buildingData{i};
+            groupIndices = getSymmetryGroupIndices(i);
+            if length(groupIndices) > 1
+                strings{i} = sprintf('#%d: (%d, %d) %s [%d]', i, x, y, buildingInfo.buildingType, length(groupIndices));
+            else
+                strings{i} = sprintf('#%d: (%d, %d) %s', i, x, y, buildingInfo.buildingType);
+            end
+        end
+        set(allBuildingsList, 'String', strings);
+    end
+    
+    function startMoveMode()
+        if selectedBuilding == 0
+            set(statusBar, 'String', 'Сначала выберите здание!');
+            set(moveStatusText, 'String', 'Статус: ошибка - здание не выбрано');
+            return;
+        end
+        
+        moveMode = true;
+        moveTarget = selectedBuilding;
+        set(statusBar, 'String', sprintf('Перемещение здания #%d. Кликните на новое место.', selectedBuilding));
+        set(moveStatusText, 'String', sprintf('Статус: перемещение #%d - кликните на карту', selectedBuilding));
+        if placeMode
+            placeMode = false;
+            set(placeModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+        end
+        if resourceMode
+            resourceMode = false;
+            set(resourceModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+        end
+        set(ax, 'ButtonDownFcn', @moveBuildingByClick);
+    end
+    
+    function moveBuildingByClick(~, event)
+        if ~moveMode
+            return;
+        end
+        
+        clickX = event.IntersectionPoint(1);
+        clickY = event.IntersectionPoint(2);
+        
+        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128
+            set(statusBar, 'String', 'Клик за пределами карты!');
+            return;
+        end
+        
+        newX = round(clickX);
+        newY = round(clickY);
+        newX = max(0, min(128, newX));
+        newY = max(0, min(128, newY));
+        
+        groupIndices = getSymmetryGroupIndices(moveTarget);
+        
+        oldX = points(moveTarget, 1);
+        oldY = points(moveTarget, 2);
+        deltaX = newX - oldX;
+        deltaY = newY - oldY;
+        
+        newPositions = [];
+        for idx = groupIndices
+            newPosX = points(idx, 1) + deltaX;
+            newPosY = points(idx, 2) + deltaY;
+            if newPosX < 0 || newPosX > 128 || newPosY < 0 || newPosY > 128
+                set(statusBar, 'String', 'Связанные точки выходят за пределы!');
+                return;
+            end
+            newPositions = [newPositions; newPosX, newPosY];
+        end
+        
+        for i = 1:size(newPositions, 1)
+            nx = newPositions(i, 1);
+            ny = newPositions(i, 2);
+            for j = 1:size(points, 1)
+                if ~any(groupIndices == j) && points(j, 1) == nx && points(j, 2) == ny
+                    set(statusBar, 'String', sprintf('Место (%d, %d) занято!', nx, ny));
+                    return;
+                end
+            end
+        end
+        
+        for k = 1:length(groupIndices)
+            idx = groupIndices(k);
+            points(idx, 1) = points(idx, 1) + deltaX;
+            points(idx, 2) = points(idx, 2) + deltaY;
+            
+            if ishandle(pointHandles(idx))
+                set(pointHandles(idx), 'XData', points(idx, 1), 'YData', points(idx, 2));
+            end
+            if ishandle(textHandles(idx))
+                set(textHandles(idx), 'Position', [points(idx, 1) + 2, points(idx, 2) + 2]);
+            end
+        end
+        
+        updateMoveInfo();
+        updateAllBuildingsList();
+        updateGroupBuildingsList();
+        updateInfoText();
+        
+        set(statusBar, 'String', sprintf('Перемещено %d точек', length(groupIndices)));
+        set(moveStatusText, 'String', sprintf('Статус: перемещено %d точек', length(groupIndices)));
+        
+        moveMode = false;
+        set(ax, 'ButtonDownFcn', @addPoint);
+        highlightBuilding(moveTarget);
+    end
+    
+    function cancelMove()
+        if moveMode
+            moveMode = false;
+            set(ax, 'ButtonDownFcn', @addPoint);
+            set(statusBar, 'String', 'Перемещение отменено');
+            set(moveStatusText, 'String', 'Статус: перемещение отменено');
+        else
+            set(statusBar, 'String', 'Нет активного перемещения');
+        end
+    end
+    
+    function confirmMove()
+        if moveMode
+            moveMode = false;
+            set(ax, 'ButtonDownFcn', @addPoint);
+            set(statusBar, 'String', 'Перемещение подтверждено');
+            set(moveStatusText, 'String', 'Статус: перемещение подтверждено');
+        else
+            set(statusBar, 'String', 'Нет активного перемещения');
+        end
+    end
+    
+    % ========== ФУНКЦИИ ДЛЯ СТАРТОВЫХ ТОЧЕК ==========
+    
+    function updateNewStartGroup()
+        idx = get(newStartGroupPopup, 'Value');
+        startGroup = idx - 1;
+        set(statusBar, 'String', sprintf('Группа для новых стартовых точек: %d', startGroup));
+    end
+    
+    function selectStartPoint()
+        sel = get(startPointsList, 'Value');
+        if ~isempty(sel) && sel >= 1 && sel <= size(startPoints, 1)
+            selectedStartPoint = sel;
+            currentGroup = startPoints(sel, 3);
+            set(editGroupPopup, 'Value', currentGroup + 1);
+            set(statusBar, 'String', sprintf('Выбрана стартовая точка #%d, группа %d', sel, currentGroup));
+        end
+    end
+    
+    function editStartPointGroup()
+        if selectedStartPoint < 1 || selectedStartPoint > size(startPoints, 1)
+            return;
+        end
+        
+        idx = get(editGroupPopup, 'Value');
+        newGroup = idx - 1;
+        
+        startPoints(selectedStartPoint, 3) = newGroup;
+        
+        if selectedStartPoint <= length(startTextHandles) && ishandle(startTextHandles(selectedStartPoint))
+            x = startPoints(selectedStartPoint, 1);
+            y = startPoints(selectedStartPoint, 2);
+            set(startTextHandles(selectedStartPoint), 'String', sprintf('S%d G%d', selectedStartPoint, newGroup));
+        end
+        
+        updateStartPointsList();
+        set(statusBar, 'String', sprintf('Группа стартовой точки #%d изменена на %d', selectedStartPoint, newGroup));
+    end
+    
+    function enableStartPointMode()
+        if startCounter >= 8
+            set(statusBar, 'String', 'Достигнут максимум (8) стартовых точек!');
+            return;
+        end
+        startPointMode = true;
+        if placeMode
+            placeMode = false;
+            set(placeModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+        end
+        if resourceMode
+            resourceMode = false;
+            set(resourceModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+        end
+        set(statusBar, 'String', 'Режим добавления стартовой точки. Кликните на карту.');
+        set(ax, 'ButtonDownFcn', @addStartPointWithSymmetry);
+    end
+    
+    function addStartPointWithSymmetry(~, event)
+        if ~startPointMode
+            return;
+        end
+        
+        clickX = event.IntersectionPoint(1);
+        clickY = event.IntersectionPoint(2);
+        
+        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128
+            return;
+        end
+        
+        x = round(clickX);
+        y = round(clickY);
+        x = max(0, min(128, x));
+        y = max(0, min(128, y));
+        
+        uniqueStartPoints = [];
+        uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, x, y, startGroup);
+        
+        if symXEnabled
+            symX = 128 - x;
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, symX, y, startGroup);
+        end
+        
+        if symYEnabled
+            symY = 128 - y;
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, x, symY, startGroup);
+        end
+        
+        if symXEnabled && symYEnabled
+            symX = 128 - x;
+            symY = 128 - y;
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, symX, symY, startGroup);
+        end
+        
+        if symDiag1Enabled
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, y, x, startGroup);
+        end
+        
+        if symDiag2Enabled
+            symX = 128 - y;
+            symY = 128 - x;
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, symX, symY, startGroup);
+        end
+        
+        if symDiag1Enabled && symDiag2Enabled
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, 128-x, 128-y, startGroup);
+        end
+        
+        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, 128-y, x, startGroup);
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, y, 128-x, startGroup);
+        end
+        
+        if rotationSymmetryEnabled && playerCount >= 2
+            center = 64;
+            dx = x - center;
+            dy = y - center;
+            angle = 2 * pi / playerCount;
+            
+            for k = 1:(playerCount - 1)
+                rotAngle = k * angle;
+                newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
+                newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
+                newX = round(center + newDx);
+                newY = round(center + newDy);
+                
+                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                    uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, newX, newY, startGroup);
+                end
+            end
+        end
+        
+        for i = 1:size(uniqueStartPoints, 1)
+            addSingleStartPoint(uniqueStartPoints(i, 1), uniqueStartPoints(i, 2), uniqueStartPoints(i, 3));
+        end
+        
+        startPointMode = false;
+        set(ax, 'ButtonDownFcn', @addPoint);
+        set(statusBar, 'String', sprintf('Добавлено %d стартовых точек', size(uniqueStartPoints, 1)));
+    end
+    
+    function uniquePoints = addUniqueStartPointToList(uniquePoints, x, y, group)
+        if x < 0 || x > 128 || y < 0 || y > 128
+            return;
+        end
+        
+        for i = 1:size(uniquePoints, 1)
+            if uniquePoints(i, 1) == x && uniquePoints(i, 2) == y
+                return;
+            end
+        end
+        
+        if startCounter + size(uniquePoints, 1) >= 8
+            return;
+        end
+        
+        uniquePoints = [uniquePoints; x, y, group];
+    end
+    
+    function addSingleStartPoint(x, y, group)
+        if startCounter >= 8
+            return;
+        end
+        
+        startCounter = startCounter + 1;
+        startPoints = [startPoints; x, y, group];
+        
+        h = plot(ax, x, y, '^', ...
+                 'MarkerSize', 14, ...
+                 'MarkerFaceColor', [0, 0.8, 0], ...
+                 'MarkerEdgeColor', 'k', ...
+                 'LineWidth', 2, ...
+                 'Tag', sprintf('start_%d', startCounter));
+        startPointHandles = [startPointHandles, h];
+        
+        t = text(ax, x + 3, y + 3, sprintf('S%d G%d', startCounter, group), ...
+                 'FontSize', 8, ...
+                 'FontWeight', 'bold', ...
+                 'Color', [0, 0.6, 0], ...
+                 'Tag', sprintf('start_text_%d', startCounter));
+        startTextHandles = [startTextHandles, t];
+        
+        updateStartPointsList();
+    end
+    
+    function updateStartPointsList()
+        if isempty(startPoints)
+            set(startPointsList, 'String', {'(нет стартовых точек)'});
+            set(startInfoText, 'String', 'Стартовых точек: 0 (макс. 8)');
+            return;
+        end
+        
+        strings = {};
+        for i = 1:size(startPoints, 1)
+            x = startPoints(i, 1);
+            y = startPoints(i, 2);
+            g = startPoints(i, 3);
+            strings{i} = sprintf('#%d: (%d, %d) группа %d', i, x, y, g);
+        end
+        set(startPointsList, 'String', strings);
+        set(startInfoText, 'String', sprintf('Стартовых точек: %d (макс. 8)', startCounter));
+        
+        if selectedStartPoint > size(startPoints, 1)
+            selectedStartPoint = 0;
+        end
+    end
+    
+    function removeStartPoint()
+        sel = get(startPointsList, 'Value');
+        if isempty(sel) || sel < 1 || sel > size(startPoints, 1)
+            return;
+        end
+        
+        if sel <= length(startPointHandles) && ishandle(startPointHandles(sel))
+            delete(startPointHandles(sel));
+        end
+        if sel <= length(startTextHandles) && ishandle(startTextHandles(sel))
+            delete(startTextHandles(sel));
+        end
+        
+        startPoints(sel, :) = [];
+        startPointHandles(sel) = [];
+        startTextHandles(sel) = [];
+        startCounter = startCounter - 1;
+        
+        if selectedStartPoint == sel
+            selectedStartPoint = 0;
+        elseif selectedStartPoint > sel
+            selectedStartPoint = selectedStartPoint - 1;
+        end
+        
+        updateStartPointsList();
+        set(statusBar, 'String', sprintf('Стартовая точка удалена. Осталось: %d', startCounter));
+    end
+    
+    function clearStartPoints()
+        if isempty(startPoints)
+            set(statusBar, 'String', 'Нет стартовых точек для очистки');
+            return;
+        end
+        
+        choice = questdlg('Удалить все стартовые точки?', 'Подтверждение', ...
+                         'Да', 'Нет', 'Нет');
+        if ~strcmp(choice, 'Да')
+            return;
+        end
+        
+        for i = 1:length(startPointHandles)
+            if ishandle(startPointHandles(i))
+                delete(startPointHandles(i));
+            end
+        end
+        for i = 1:length(startTextHandles)
+            if ishandle(startTextHandles(i))
+                delete(startTextHandles(i));
+            end
+        end
+        
+        startPoints = [];
+        startPointHandles = [];
+        startTextHandles = [];
+        startCounter = 0;
+        selectedStartPoint = 0;
+        
+        updateStartPointsList();
+        set(statusBar, 'String', 'Все стартовые точки удалены');
+    end
+    
+    % ========== ФУНКЦИИ ДЛЯ MIXED ГРУПП ==========
+    
+    function selectGroup()
+        idx = get(groupListBox, 'Value');
+        if idx <= length(mixedGroups)
+            currentGroupIndex = idx;
+            updateGroupInfo();
+            updateGroupBuildingsList();
+            updateInfoText();
+            set(statusBar, 'String', sprintf('Выбрана группа: %s', mixedGroups{currentGroupIndex}));
+        end
+    end
+    
+    function createGroup()
+        prompt = {'Введите имя новой группы:'};
+        dlgtitle = 'Создание группы';
+        dims = [1 35];
+        definput = {'New_Group'};
+        answer = inputdlg(prompt, dlgtitle, dims, definput);
+        
+        if ~isempty(answer) && ~isempty(answer{1})
+            newName = answer{1};
+            if any(strcmp(mixedGroups, newName))
+                set(statusBar, 'String', sprintf('Группа "%s" уже существует!', newName));
+                return;
+            end
+            mixedGroups{end+1} = newName;
+            groupBuildings{end+1} = [];
+            set(groupListBox, 'String', mixedGroups);
+            set(groupListBox, 'Value', length(mixedGroups));
+            currentGroupIndex = length(mixedGroups);
+            updateGroupInfo();
+            updateGroupBuildingsList();
+            updateInfoText();
+            set(statusBar, 'String', sprintf('Создана группа: %s', newName));
+        end
+    end
+    
+    function renameGroup()
+        idx = get(groupListBox, 'Value');
+        if idx > length(mixedGroups)
+            return;
+        end
+        
+        oldName = mixedGroups{idx};
+        prompt = {'Введите новое имя группы:'};
+        dlgtitle = 'Переименование группы';
+        dims = [1 35];
+        definput = {oldName};
+        answer = inputdlg(prompt, dlgtitle, dims, definput);
+        
+        if ~isempty(answer) && ~isempty(answer{1})
+            newName = answer{1};
+            if any(strcmp(mixedGroups, newName)) && ~strcmp(newName, oldName)
+                set(statusBar, 'String', sprintf('Группа "%s" уже существует!', newName));
+                return;
+            end
+            mixedGroups{idx} = newName;
+            set(groupListBox, 'String', mixedGroups);
+            updateGroupInfo();
+            updateInfoText();
+            set(statusBar, 'String', sprintf('Группа переименована в: %s', newName));
+        end
+    end
+    
+    function deleteGroup()
+        idx = get(groupListBox, 'Value');
+        if idx > length(mixedGroups)
+            return;
+        end
+        
+        if length(mixedGroups) <= 1
+            set(statusBar, 'String', 'Нельзя удалить последнюю группу!');
+            return;
+        end
+        
+        choice = questdlg(sprintf('Удалить группу "%s" и все её здания?', mixedGroups{idx}), ...
+                         'Подтверждение', ...
+                         'Да', 'Нет', 'Нет');
+        if ~strcmp(choice, 'Да')
+            return;
+        end
+        
+        buildingIndices = groupBuildings{idx};
+        for i = length(buildingIndices):-1:1
+            removePointByIndex(buildingIndices(i));
+        end
+        
+        mixedGroups(idx) = [];
+        groupBuildings(idx) = [];
+        
+        if currentGroupIndex > length(mixedGroups)
+            currentGroupIndex = length(mixedGroups);
+        end
+        
+        set(groupListBox, 'String', mixedGroups);
+        set(groupListBox, 'Value', currentGroupIndex);
+        updateGroupInfo();
+        updateGroupBuildingsList();
+        updateInfoText();
+        set(statusBar, 'String', 'Группа удалена');
+    end
+    
+    function removeBuildingFromGroup()
+        idx = get(groupListBox, 'Value');
+        if idx > length(mixedGroups)
+            return;
+        end
+        
+        sel = get(groupBuildingsList, 'Value');
+        if isempty(sel) || sel < 1
+            return;
+        end
+        
+        buildingIndices = groupBuildings{idx};
+        if sel > length(buildingIndices)
+            return;
+        end
+        
+        pointIdx = buildingIndices(sel);
+        removePointByIndex(pointIdx);
+        updateGroupBuildingsList();
+        updateGroupInfo();
+        updateInfoText();
+        updateAllBuildingsList();
+        set(statusBar, 'String', sprintf('Здание #%d удалено из группы', pointIdx));
+    end
+    
+    function moveBuildingToGroup()
+        idx = get(groupListBox, 'Value');
+        if idx > length(mixedGroups)
+            return;
+        end
+        
+        sel = get(groupBuildingsList, 'Value');
+        if isempty(sel) || sel < 1
+            return;
+        end
+        
+        buildingIndices = groupBuildings{idx};
+        if sel > length(buildingIndices)
+            return;
+        end
+        
+        pointIdx = buildingIndices(sel);
+        
+        otherGroups = mixedGroups;
+        otherGroups(idx) = [];
+        if isempty(otherGroups)
+            set(statusBar, 'String', 'Нет других групп для перемещения');
+            return;
+        end
+        
+        [selGroup, ok] = listdlg('PromptString', 'Выберите целевую группу:', ...
+                                 'SelectionMode', 'single', ...
+                                 'ListString', otherGroups, ...
+                                 'Name', 'Перемещение здания');
+        
+        if ~ok
+            return;
+        end
+        
+        targetGroupName = otherGroups{selGroup};
+        targetIdx = find(strcmp(mixedGroups, targetGroupName));
+        
+        if isempty(targetIdx)
+            return;
+        end
+        
+        groupBuildings{idx}(sel) = [];
+        groupBuildings{targetIdx} = sort([groupBuildings{targetIdx}, pointIdx]);
+        
+        updateGroupBuildingsList();
+        updateGroupInfo();
+        updateInfoText();
+        set(statusBar, 'String', sprintf('Здание #%d перемещено в группу "%s"', pointIdx, targetGroupName));
+    end
+    
+    function updateGroupInfo()
+        if currentGroupIndex <= length(mixedGroups)
+            groupName = mixedGroups{currentGroupIndex};
+            numBuildings = length(groupBuildings{currentGroupIndex});
+            set(groupInfoText, 'String', sprintf('Активная группа: %s\nЗданий: %d', groupName, numBuildings));
+            updateInfoText();
+        end
+    end
+    
+    function updateGroupBuildingsList()
+        if currentGroupIndex <= length(mixedGroups)
+            buildingIndices = groupBuildings{currentGroupIndex};
+            if isempty(buildingIndices)
+                set(groupBuildingsList, 'String', {'(нет зданий)'});
+            else
+                strings = {};
+                for i = 1:length(buildingIndices)
+                    idx = buildingIndices(i);
+                    if idx <= size(points, 1)
+                        x = points(idx, 1);
+                        y = points(idx, 2);
+                        buildingInfo = buildingData{idx};
+                        strings{i} = sprintf('#%d: (%d, %d) %s', idx, x, y, buildingInfo.buildingType);
+                    end
+                end
+                set(groupBuildingsList, 'String', strings);
+            end
+        end
+    end
+    
+    function updateInfoText()
+        if currentGroupIndex <= length(mixedGroups)
+            groupName = mixedGroups{currentGroupIndex};
+            numBuildings = length(groupBuildings{currentGroupIndex});
+            set(infoText, 'String', sprintf('Точек: %d\nПоследняя: -\nЦвет: -\nТип: -\nГруппа: %s (%d зд.)', ...
+                         pointCounter, groupName, numBuildings));
+        end
+    end
+    
+    function addPointToGroup(pointIdx)
+        if currentGroupIndex <= length(mixedGroups)
+            groupBuildings{currentGroupIndex} = sort([groupBuildings{currentGroupIndex}, pointIdx]);
+            updateGroupBuildingsList();
+            updateGroupInfo();
+            updateInfoText();
+            updateAllBuildingsList();
+        end
+    end
+    
+    function removePointByIndex(pointIdx)
+        groupIdx = getSymmetryGroup(pointIdx);
+        if groupIdx > 0 && groupIdx <= length(symmetryGroups)
+            groupIndices = symmetryGroups{groupIdx};
+            for idx = groupIndices
+                if idx <= length(pointHandles) && ishandle(pointHandles(idx))
+                    delete(pointHandles(idx));
+                end
+                if idx <= length(textHandles) && ishandle(textHandles(idx))
+                    delete(textHandles(idx));
+                end
+                for g = 1:length(groupBuildings)
+                    foundIdx = find(groupBuildings{g} == idx);
+                    if ~isempty(foundIdx)
+                        groupBuildings{g}(foundIdx) = [];
+                    end
+                end
+            end
+            sortedIndices = sort(groupIndices, 'descend');
+            for i = 1:length(sortedIndices)
+                idx = sortedIndices(i);
+                points(idx, :) = [];
+                buildingData(idx) = [];
+                pointHandles(idx) = [];
+                textHandles(idx) = [];
+                pointToGroup(idx) = 0;
+                pointCounter = pointCounter - 1;
+                for g = 1:length(groupBuildings)
+                    for j = 1:length(groupBuildings{g})
+                        if groupBuildings{g}(j) > idx
+                            groupBuildings{g}(j) = groupBuildings{g}(j) - 1;
+                        end
+                    end
+                end
+                lastAddedPoints(lastAddedPoints == idx) = [];
+                for j = 1:length(lastAddedPoints)
+                    if lastAddedPoints(j) > idx
+                        lastAddedPoints(j) = lastAddedPoints(j) - 1;
+                    end
+                end
+            end
+            symmetryGroups(groupIdx) = [];
+            for i = 1:length(pointToGroup)
+                if pointToGroup(i) > groupIdx
+                    pointToGroup(i) = pointToGroup(i) - 1;
+                end
+            end
+        else
+            if pointIdx <= length(pointHandles) && ishandle(pointHandles(pointIdx))
+                delete(pointHandles(pointIdx));
+            end
+            if pointIdx <= length(textHandles) && ishandle(textHandles(pointIdx))
+                delete(textHandles(pointIdx));
+            end
+            for g = 1:length(groupBuildings)
+                foundIdx = find(groupBuildings{g} == pointIdx);
+                if ~isempty(foundIdx)
+                    groupBuildings{g}(foundIdx) = [];
+                end
+            end
+            points(pointIdx, :) = [];
+            buildingData(pointIdx) = [];
+            pointHandles(pointIdx) = [];
+            textHandles(pointIdx) = [];
+            pointToGroup(pointIdx) = 0;
+            pointCounter = pointCounter - 1;
+            for g = 1:length(groupBuildings)
+                for j = 1:length(groupBuildings{g})
+                    if groupBuildings{g}(j) > pointIdx
+                        groupBuildings{g}(j) = groupBuildings{g}(j) - 1;
+                    end
+                end
+            end
+            lastAddedPoints(lastAddedPoints == pointIdx) = [];
+            for j = 1:length(lastAddedPoints)
+                if lastAddedPoints(j) > pointIdx
+                    lastAddedPoints(j) = lastAddedPoints(j) - 1;
+                end
+            end
+        end
+        
+        updateAllBuildingsList();
+    end
+    
+    % ========== ОСТАЛЬНЫЕ ФУНКЦИИ ==========
+    
+    function selectBuilding()
+        currentBuildingType = get(buildingPopup, 'Value');
+        set(statusBar, 'String', sprintf('Выбран тип: %s', buildingTypes{currentBuildingType, 1}));
+    end
+    
+    function updateBuildingName()
+        currentBuildingName = get(buildingNameEdit, 'String');
+    end
+    
+    function selectDefender()
+        currentDefenderType = get(defenderPopup, 'Value');
+        set(statusBar, 'String', sprintf('Выбран защитник: %s', defenderTypes{currentDefenderType, 1}));
+    end
+    
+    function updateDefenderCount()
+        count = str2double(get(defenderCountEdit, 'String'));
+        if isnan(count) || count < 1
+            count = 1;
+            set(defenderCountEdit, 'String', '1');
+        end
+        currentDefenderCount = round(count);
+    end
+    
+    function addDefender()
+        count = currentDefenderCount;
+        defType = defenderTypes{currentDefenderType, 1};
+        
+        defenderList{end+1} = sprintf('%d x %s', count, defType);
+        set(defenderListBox, 'String', defenderList);
+        set(statusBar, 'String', sprintf('Добавлен защитник: %d x %s', count, defType));
+    end
+    
+    function removeDefender()
+        if isempty(defenderList)
+            return;
+        end
+        sel = get(defenderListBox, 'Value');
+        if sel <= length(defenderList)
+            defenderList(sel) = [];
+            if sel > length(defenderList)
+                sel = length(defenderList);
+            end
+            set(defenderListBox, 'String', defenderList, 'Value', sel);
+            set(statusBar, 'String', 'Защитник удален из списка');
+        end
+    end
+    
+    function selectColor(src)
+        idx = get(src, 'UserData');
+        currentColor = idx;
+        
+        for i = 1:8
+            if i == currentColor
+                set(colorButtons(i), 'BackgroundColor', colors(i,:) * 0.7);
+            else
+                set(colorButtons(i), 'BackgroundColor', colors(i,:));
+            end
+        end
+        
+        set(statusBar, 'String', sprintf('Выбран цвет: %s', colorNames{currentColor}));
+    end
+    
+    function updatePlayerCount()
+        values = get(playerCountPopup, 'String');
+        idx = get(playerCountPopup, 'Value');
+        playerCount = str2double(values{idx});
+        set(statusBar, 'String', sprintf('Количество игроков: %d', playerCount));
+        updateSymmetryStatus();
+    end
+    
+    function toggleRotationSymmetry()
+        rotationSymmetryEnabled = get(rotSymCheck, 'Value');
+        updateSymmetryStatus();
+    end
+
+    function addPoint(~, event)
+        if ~placeMode
+            set(statusBar, 'String', 'Включите режим размещения на вкладке "Цвет и здание"');
+            return;
+        end
+        
+        clickX = event.IntersectionPoint(1);
+        clickY = event.IntersectionPoint(2);
+        
+        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128
+            return;
+        end
+        
+        x = round(clickX);
+        y = round(clickY);
+        x = max(0, min(128, x));
+        y = max(0, min(128, y));
+        
+        buildingInfo = struct();
+        buildingInfo.buildingType = buildingTypes{currentBuildingType, 1};
+        buildingInfo.buildingName = currentBuildingName;
+        buildingInfo.defenders = defenderList;
+        
+        uniquePoints = [];
+        uniquePoints = addUniquePointToList(uniquePoints, x, y);
+        
+        if symXEnabled
+            symX = 128 - x;
+            uniquePoints = addUniquePointToList(uniquePoints, symX, y);
+        end
+        
+        if symYEnabled
+            symY = 128 - y;
+            uniquePoints = addUniquePointToList(uniquePoints, x, symY);
+        end
+        
+        if symXEnabled && symYEnabled
+            symX = 128 - x;
+            symY = 128 - y;
+            uniquePoints = addUniquePointToList(uniquePoints, symX, symY);
+        end
+        
+        if symDiag1Enabled
+            uniquePoints = addUniquePointToList(uniquePoints, y, x);
+        end
+        
+        if symDiag2Enabled
+            symX = 128 - y;
+            symY = 128 - x;
+            uniquePoints = addUniquePointToList(uniquePoints, symX, symY);
+        end
+        
+        if symDiag1Enabled && symDiag2Enabled
+            uniquePoints = addUniquePointToList(uniquePoints, 128-x, 128-y);
+        end
+        
+        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+            uniquePoints = addUniquePointToList(uniquePoints, 128-y, x);
+            uniquePoints = addUniquePointToList(uniquePoints, y, 128-x);
+        end
+        
+        if rotationSymmetryEnabled && playerCount >= 2
+            center = 64;
+            dx = x - center;
+            dy = y - center;
+            angle = 2 * pi / playerCount;
+            
+            for k = 1:(playerCount - 1)
+                rotAngle = k * angle;
+                newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
+                newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
+                newX = round(center + newDx);
+                newY = round(center + newDy);
+                
+                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                    uniquePoints = addUniquePointToList(uniquePoints, newX, newY);
+                end
+            end
+        end
+        
+        newIndices = [];
+        for i = 1:size(uniquePoints, 1)
+            newIndices = [newIndices, pointCounter + i];
+        end
+        lastAddedPoints = newIndices;
+        
+        if length(newIndices) > 1
+            createSymmetryGroup(newIndices);
+        end
+        
+        for i = 1:size(uniquePoints, 1)
+            addSinglePoint(uniquePoints(i, 1), uniquePoints(i, 2), currentColor, buildingInfo);
+        end
+        
+        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+    end
+    
+    function uniquePoints = addUniquePointToList(uniquePoints, x, y)
+        if x < 0 || x > 128 || y < 0 || y > 128
+            return;
+        end
+        
+        for i = 1:size(uniquePoints, 1)
+            if uniquePoints(i, 1) == x && uniquePoints(i, 2) == y
+                return;
+            end
+        end
+        
+        uniquePoints = [uniquePoints; x, y];
+    end
+    
+    function addSinglePoint(x, y, colorIdx, buildingInfo)
+        pointCounter = pointCounter + 1;
+        points = [points; x, y, colorIdx];
+        buildingData{pointCounter} = buildingInfo;
+        pointToGroup(pointCounter) = 0;
+        
+        h = plot(ax, x, y, 'o', ...
+                 'MarkerSize', 12, ...
+                 'MarkerFaceColor', colors(colorIdx, :), ...
+                 'MarkerEdgeColor', 'k', ...
+                 'LineWidth', 1.5, ...
+                 'Tag', sprintf('point_%d', pointCounter));
+        pointHandles = [pointHandles, h];
+        
+        t = text(ax, x + 2, y + 2, sprintf('%d', pointCounter), ...
+                 'FontSize', 9, ...
+                 'FontWeight', 'bold', ...
+                 'Color', 'black', ...
+                 'Tag', sprintf('text_%d', pointCounter));
+        textHandles = [textHandles, t];
+        
+        addPointToGroup(pointCounter);
+        updateAllBuildingsList();
+        
+        if currentGroupIndex <= length(mixedGroups)
+            groupName = mixedGroups{currentGroupIndex};
+            numBuildings = length(groupBuildings{currentGroupIndex});
+            set(infoText, 'String', sprintf('Точек: %d\nПоследняя: (%d, %d)\nЦвет: %s\nТип: %s\nГруппа: %s (%d зд.)', ...
+                         pointCounter, x, y, colorNames{colorIdx}, ...
+                         buildingInfo.buildingType, groupName, numBuildings));
+        end
+        
+        set(statusBar, 'String', sprintf('Добавлена точка #%d: (%d, %d) - %s в группу "%s"', ...
+                     pointCounter, x, y, buildingInfo.buildingType, mixedGroups{currentGroupIndex}));
+    end
+
+    function clearAll()
+        if isempty(points) && isempty(resourcePoints) && isempty(startPoints)
+            set(statusBar, 'String', 'Нет данных для очистки');
+            return;
+        end
+        
+        choice = questdlg('Удалить все данные (здания, ресурсы, стартовые точки)?', 'Подтверждение', ...
+                         'Да', 'Нет', 'Нет');
+        if ~strcmp(choice, 'Да')
+            return;
+        end
+        
+        % Удаляем здания
+        for i = 1:length(pointHandles)
+            if ishandle(pointHandles(i))
+                delete(pointHandles(i));
+            end
+        end
+        for i = 1:length(textHandles)
+            if ishandle(textHandles(i))
+                delete(textHandles(i));
+            end
+        end
+        
+        points = [];
+        buildingData = {};
+        pointHandles = [];
+        textHandles = [];
+        pointCounter = 0;
+        lastAddedPoints = [];
+        symmetryGroups = {};
+        pointToGroup = [];
+        
+        for i = 1:length(groupBuildings)
+            groupBuildings{i} = [];
+        end
+        
+        % Удаляем ресурсы
+        for i = resourceCounter:-1:1
+            removeResourceByIndex(i);
+        end
+        
+        resourcePoints = [];
+        resourceHandles = [];
+        resourceTextHandles = [];
+        resourceCounter = 0;
+        
+        % Удаляем стартовые точки
+        for i = 1:length(startPointHandles)
+            if ishandle(startPointHandles(i))
+                delete(startPointHandles(i));
+            end
+        end
+        for i = 1:length(startTextHandles)
+            if ishandle(startTextHandles(i))
+                delete(startTextHandles(i));
+            end
+        end
+        
+        startPoints = [];
+        startPointHandles = [];
+        startTextHandles = [];
+        startCounter = 0;
+        selectedStartPoint = 0;
+        
+        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+        
+        updateGroupBuildingsList();
+        updateGroupInfo();
+        updateInfoText();
+        updateAllBuildingsList();
+        updateResourceList();
+        updateStartPointsList();
+        set(statusBar, 'String', 'Все данные удалены');
+    end
+
+    function undoLast()
+        if isempty(points) || isempty(lastAddedPoints)
+            set(statusBar, 'String', 'Нет точек для удаления');
+            return;
+        end
+        
+        indicesToRemove = lastAddedPoints;
+        sortedIndices = sort(indicesToRemove, 'descend');
+        
+        for idx = 1:length(sortedIndices)
+            pointIdx = sortedIndices(idx);
+            removePointByIndex(pointIdx);
+        end
+        
+        lastAddedPoints = [];
+        
+        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+        
+        updateGroupBuildingsList();
+        updateGroupInfo();
+        updateInfoText();
+        updateAllBuildingsList();
+        
+        set(statusBar, 'String', sprintf('Удалено %d точек', length(sortedIndices)));
+    end
+    
+    function exportToXML()
+        [filename, pathname] = uiputfile('*.txt', 'Сохранить XML как');
+        if isequal(filename, 0)
+            return;
+        end
+        
+        xmlContent = generateXML_all();
+        
+        fullpath = fullfile(pathname, filename);
+        fid = fopen(fullpath, 'W', 'n', 'UTF-8');
+        if fid == -1
+            set(statusBar, 'String', 'Ошибка: не удалось создать файл');
+            return;
+        end
+        
+        fprintf(fid, '%s', xmlContent);
+        fclose(fid);
+        
+        set(statusBar, 'String', sprintf('Экспортировано %d точек в %s', pointCounter, filename));
+        msgbox(sprintf('Успешно экспортировано %d точек в файл:\n%s', pointCounter, fullpath), 'Экспорт завершен');
+    end
+    
+    function xmlContent = generateXML_all()
+    newline = char(10);
+    xmlContent = '';
+    
+    % ===== MIXED GROUPS (здания) =====
+    if ~isempty(points)
+        xmlContent = ['    <CASTMEMBER type="Group" name="Mixed Groups">', newline];
+        
+        for g = 1:length(mixedGroups)
+            groupName = mixedGroups{g};
+            buildingIndices = groupBuildings{g};
+            
+            if isempty(buildingIndices)
+                continue;
+            end
+            
+            xmlContent = [xmlContent, '      <CASTMEMBER type="MixedGroup" name="', groupName, '" cx="-1" cy="-1" starting_location_index="-1">', newline];
+            
+            for i = 1:length(buildingIndices)
+                idx = buildingIndices(i);
+                if idx > size(points, 1)
+                    continue;
+                end
+                
+                x = points(idx, 1);
+                y = points(idx, 2);
+                buildingInfo = buildingData{idx};
+                
+                coordX = x * SCALE_COORD;
+                coordY = y * SCALE_COORD;
+                
+                left = coordX;
+                right = coordX + 1;
+                top = coordY;
+                bottom = coordY + 1;
+                
+                who = '8';
+                o = num2str(idx - 1);
+                
+                defendersXML = '';
+                for d = 1:length(buildingInfo.defenders)
+                    defStr = buildingInfo.defenders{d};
+                    parts = strsplit(defStr);
+                    if length(parts) >= 3
+                        count = parts{1};
+                        defType = parts{3};
+                        defendersXML = [defendersXML, '                <DEFENDER defenders_min="', count, '" defenders_max="', count, '" defender_type="', defType, '" defender_spawn_rate_override="-1"/>', newline];
+                    end
+                end
+                
+                buildingXML = ['        <LANDSCAPE_ENTRY difficulty_flags="15" type="build" name="', buildingInfo.buildingType, '(', o, ') Neutral(', who, ')">', newline, ...
+                               '          <ROOT disallow_direct_access="1">', newline, ...
+                               '            <HEADER encrypted="1" encrypted_ver="1" version="12" filter_flags="-129"/>', newline, ...
+                               '            <BOUNDS left="', num2str(left), '" top="', num2str(top), '" right="', num2str(right), '" bottom="', num2str(bottom), '"/>', newline, ...
+                               '            <BUILDS>', newline, ...
+                               '              <BUILD type="', buildingInfo.buildingType, '" who="', who, '" o="', o, '" cx="0" cy="0" z="0." z_rot="0." no_weathering="0" damage="0" dont_attack="0" difficulty_flags="15" tribute="0" tribute_rate="0" tribute_as_defender="0" name="', buildingInfo.buildingName, '" grid_filters="0" processed_by_loader="1">', newline, ...
+                               defendersXML, ...
+                               '                <LEADERS>', newline, ...
+                               '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                               '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                               '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                               '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                               '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                               '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                               '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                               '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                               '                </LEADERS>', newline, ...
+                               '              </BUILD>', newline, ...
+                               '            </BUILDS>', newline, ...
+                               '          </ROOT>', newline, ...
+                               '        </LANDSCAPE_ENTRY>', newline];
+                
+                xmlContent = [xmlContent, buildingXML];
+            end
+            
+            xmlContent = [xmlContent, '        <CAST_LANDSCAPES/>', newline, ...
+                                     '      </CASTMEMBER>', newline];
+        end
+        
+        xmlContent = [xmlContent, '    </CASTMEMBER>', newline];
+    end
+    
+    % ===== РЕСУРСЫ (TIMONIUM) =====
+    if ~isempty(resourcePoints)
+        for g = 1:length(resourceGroups)
+            resIndices = resourceGroupData{g};
+            if isempty(resIndices)
+                continue;
+            end
+            
+            groupName = resourceGroups{g};
+            xmlContent = [xmlContent, '      <CASTMEMBER type="MixedGroup" name="', groupName, '" cx="-1" cy="-1" starting_location_index="-1">', newline];
+            
+            for i = 1:length(resIndices)
+                idx = resIndices(i);
+                if idx > size(resourcePoints, 1)
+                    continue;
+                end
+                
+                x = resourcePoints(idx, 1);
+                y = resourcePoints(idx, 2);
+                sizeVal = resourcePoints(idx, 3);
+                gatherers = resourcePoints(idx, 4);
+                
+                coordX = x * SCALE_COORD;
+                coordY = y * SCALE_COORD;
+                
+                left = coordX;
+                right = coordX + 1;
+                top = coordY;
+                bottom = coordY + 1;
+                
+                resourceData = getResourceData(sizeVal);
+                
+                resourceXML = ['        <LANDSCAPE_ENTRY difficulty_flags="15" type="timonium" name="', resourceName, '">', newline, ...
+                               '          <ROOT disallow_direct_access="1">', newline, ...
+                               '            <HEADER encrypted="1" encrypted_ver="1" version="12" filter_flags="-1025"/>', newline, ...
+                               '            <BOUNDS left="', num2str(left), '" top="', num2str(top), '" right="', num2str(right), '" bottom="', num2str(bottom), '"/>', newline, ...
+                               '            <TIMONIUM_PATCHES>', newline, ...
+                               '              <PATCH name="', resourceName, '" num_gatherers="', num2str(gatherers), '" active="0" on_filename="timonium_', sprintf('%02d', sizeVal), '.xml">', newline, ...
+                               '                <ROOT disallow_direct_access="1">', newline, ...
+                               '                  <HEADER encrypted="1" encrypted_ver="1" version="12" filter_flags="1024"/>', newline, ...
+                               '                  <BOUNDS left="', num2str(left), '" top="', num2str(top), '" right="', num2str(left + resourceData.patchWidth), '" bottom="', num2str(top + resourceData.patchHeight), '"/>', newline, ...
+                               '                  <TERRAIN_VERTS binary_data="1">', newline, ...
+                               '                    <CORNER_VERTS num="', num2str(resourceData.cornerNum), '" compressed="1" compressed_buff_size="', num2str(resourceData.cornerBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.cornerSize), '">', resourceData.cornerVerts, '</CORNER_VERTS>', newline, ...
+                               '                    <CENTER_VERT_COLORS compressed="1" compressed_buff_size="', num2str(resourceData.centerBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.centerSize), '" num="', num2str(resourceData.centerNum), '">', resourceData.centerVerts, '</CENTER_VERT_COLORS>', newline, ...
+                               '                  </TERRAIN_VERTS>', newline, ...
+                               '                  <TERRAIN_BASETYPES saved_with_mapindices="1" binary_data="1" compressed="1" compressed_buff_size="', num2str(resourceData.baseBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.baseSize), '" num="', num2str(resourceData.baseNum), '">', resourceData.baseTypes, '</TERRAIN_BASETYPES>', newline, ...
+                               '                  <TERRAIN_CODES binary_data="1">', newline, ...
+                               '                    <TCOORD_CODES compressed="1" compressed_buff_size="', num2str(resourceData.tcoordBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.tcoordSize), '" num="', num2str(resourceData.tcoordNum), '">', resourceData.tcoordCodes, '</TCOORD_CODES>', newline, ...
+                               '                    <WCOORD_CODES compressed="1" compressed_buff_size="', num2str(resourceData.wcoordBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.wcoordSize), '" num="', num2str(resourceData.wcoordNum), '">', resourceData.wcoordCodes, '</WCOORD_CODES>', newline, ...
+                               '                  </TERRAIN_CODES>', newline, ...
+                               '                  <TERRAIN_PREFABS binary_data="1">', newline, ...
+                               '                    <FILENAMES/>', newline, ...
+                               '                    <CASTNAMES/>', newline, ...
+                               '                    <PREFAB_INFO num="0"/>', newline, ...
+                               '                  </TERRAIN_PREFABS>', newline, ...
+                               '                  <TREES version="1"/>', newline, ...
+                               '                  <GRASS/>', newline, ...
+                               '                  <UNITS/>', newline, ...
+                               '                  <BUILDS/>', newline, ...
+                               '                  <ITEMS/>', newline, ...
+                               '                </ROOT>', newline, ...
+                               '              </PATCH>', newline, ...
+                               '            </TIMONIUM_PATCHES>', newline, ...
+                               '          </ROOT>', newline, ...
+                               '        </LANDSCAPE_ENTRY>', newline];
+                
+                xmlContent = [xmlContent, resourceXML];
+            end
+            
+            xmlContent = [xmlContent, '        <CAST_LANDSCAPES/>', newline, ...
+                                     '      </CASTMEMBER>', newline];
+        end
+    end
+    
+    % ===== СТАРТОВЫЕ ТОЧКИ =====
+    if ~isempty(startPoints)
+        xmlContent = [xmlContent, '    <STARTS random="1">', newline];
+        
+        for i = 1:size(startPoints, 1)
+            x = startPoints(i, 1);
+            y = startPoints(i, 2);
+            g = startPoints(i, 3);
+            xmlContent = [xmlContent, '      <START x="', num2str(x), '" y="', num2str(y), '" setup_name="default" group="', num2str(g), '"/>', newline];
+        end
+        
+        xmlContent = [xmlContent, '    </STARTS>', newline];
+    end
+    
+    if isempty(xmlContent)
+        xmlContent = '<!-- Ничего не экспортировано -->';
+    end
+end
+
+% ===== ФУНКЦИЯ С ШАБЛОНАМИ РЕСУРСОВ =====
+    function resourceData = getResourceData(sizeVal)
+    % Возвращает бинарные данные для заданного размера залежи
+    % Данные скопированы 1 в 1 из игры с ПРАВИЛЬНЫМИ переносами строк
+    
+    switch sizeVal
+        case 3
+            resourceData = struct(...
+                'patchWidth', 1344, 'patchHeight', 1344, ...
+                'cornerNum', 64, 'cornerBuffSize', 323, 'cornerSize', 283, ...
+                'cornerVerts', 'eJxjYAACRgYGBwYI/v+fgVagjsn3Ec0MRwG6LDIzKDcFAP9xBRQ=', ...
+                'centerNum', 49, 'centerBuffSize', 257, 'centerSize', 223, ...
+                'centerVerts', 'eJyzOfxb6QgDA4MhFP//D0TUA6K+ApeoaR4csCxm9SJCGQD/iMq3', ...
+                'baseBuffSize', 63, 'baseSize', 47, 'baseNum', 12, ...
+                'baseTypes', 'eJxjYGBg4IFhHgYDIMXw/38wYzsziMVgwOwoB2YwHGJOcWJgAABl1gU6', ...
+                'tcoordBuffSize', 904, 'tcoordSize', 811, 'tcoordNum', 49, ...
+                'tcoordCodes', ['eJxdzjsKQkEMheGYF8htXIKFG7C0E1yEtUuxcs0Wcn1A4PgPDDNfSObMbft87cLsaGbnz15X', newline, ...
+                                'm7W35XduYIcDTrjghidD89QOB5xwwQ3Pm5qndjjsUdfLfy3RU3DD82/NVDsccMIFNzwzmqd2', newline, ...
+                                'OOCEC254ejRP7XDACX/vh+V+0lqjZ2qaqXY44IQLbvgNTOsQUw=='], ...
+                'wcoordBuffSize', 81, 'wcoordSize', 63, 'wcoordNum', 2, ...
+                'wcoordCodes', ['eJybzuDAqcDAwMAExCxA/P8/AxiwMNnyAikHBm4In2E+U7YZAwMjVEyX5XwWSBQA1vgG', newline, ...
+                                'mA==']);
+            
+        case 4
+            resourceData = struct(...
+        'patchWidth', 1344, 'patchHeight', 1728, ...
+        'cornerNum', 80, 'cornerBuffSize', 393, 'cornerSize', 347, ...
+        'cornerVerts', 'eJxjYGBgcGBkYAhggOD//xnoDuYxndKnv62owJylI4LKRgIAbMgFlA==', ...
+        'centerNum', 63, 'centerBuffSize', 318, 'centerSize', 279, ...
+        'centerVerts', 'eJxj+b1P4A8DA4M9FP//D0R0BAJ5Iv+oYU7MZt1WapgDBQCIJgOq', ...
+        'baseBuffSize', 67, 'baseSize', 50, 'baseNum', 15, ...
+        'baseTypes', 'eJxjYGBg4IdhfgYbIMXw/38GoyYLAxj8ZRJThLAYjFkafIEUAHctBUc=', ...
+        'tcoordBuffSize', 1150, 'tcoordSize', 1035, 'tcoordNum', 63, ...
+        'tcoordCodes', ['eJxdzssJAjEURuF4XyPMrF3biVZgD64EV+4s1TbsYNSBC78nEMIXLjm5LK/n28c4jTHO372u', newline, ...
+                        'o9dxzNu5gw12OOCEC+6G9tQGOxxwwgX3m9pTG+xwwAkX3G9oT22w//swzfetqTMJF9z/1Kba', newline, ...
+                        'YIcDTrjgntGe2mCHA0644L7TntpghwNOuMSP5Xbt5oSm2mCHA0644N/ao6c22OGAEy74A6KQ', newline, ...
+                        'Ez0='], ...
+        'wcoordBuffSize', 81, 'wcoordSize', 63, 'wcoordNum', 2, ...
+        'wcoordCodes', ['eJybzuDAqcDAwMAExCxA/P8/AxiwMNnyAikHBm4In2E+U7YZAwMjVEyX5XwWSBQA1vgG', newline, ...
+                        'mA==']);
+            
+        case 5
+            resourceData = struct(...
+                'patchWidth', 1536, 'patchHeight', 1728, ...
+                'cornerNum', 90, 'cornerBuffSize', 437, 'cornerSize', 387, ...
+                'cornerVerts', 'eJxjYGBgyGBkYIhigOD//xkGGmxiWpM40G5AA8UsU1/TzHAA32EG1A==', ...
+                'centerNum', 72, 'centerBuffSize', 358, 'centerSize', 315, ...
+                'centerVerts', 'eJx7L3f/mwIjA4MHAwT//w9EAwCkyspm09iKmGv3V1LTPAC7Yijc', ...
+                'baseBuffSize', 68, 'baseSize', 51, 'baseNum', 20, ...
+                'baseTypes', 'eJxjYGBgEEHCGgwnGP7/ZwADMeZoCQYYWMTM4QZhAQB6dgSq', ...
+                'tcoordBuffSize', 1304, 'tcoordSize', 1175, 'tcoordNum', 72, ...
+                'tcoordCodes', ['eJxdztkJQjEURdF4R1GwBmsQi/Dbil4JFmCbfjvBhcMOhLBCkp3r6f7aYq3bWmv7zvd7zTiv', newline, ...
+                                '43/dwQY7HHDCBTc8Te2rDXY44IQLbnga2lcb7HDACRfc8LypfbXBDgeccMENzxvaVxvscMAJ', newline, ...
+                                'F9zw3NH+z4/D86J/0DMOB5xwwQ3PGf2D2mCHA0644IZnT/tqgx0OOOGCG/6NPfpqgx0OOOGC', newline, ...
+                                'G/4AwkEUcA=='], ...
+                'wcoordBuffSize', 151, 'wcoordSize', 127, 'wcoordNum', 6, ...
+                'wcoordCodes', ['eJw7zagSmsDAwMAGxBxA/P8/Aww4MHCDaUYoP4LpvgVMDCaOrCaRRW8nshgIMKGpQeZPYQu8', newline, ...
+                                'BQDNtAn/']);
+            
+        case 6
+            resourceData = struct(...
+                'patchWidth', 1920, 'patchHeight', 1728, ...
+                'cornerNum', 110, 'cornerBuffSize', 525, 'cornerSize', 467, ...
+                'cornerVerts', 'eJxjYGBg2MHIwJDHAMH//zMMcnCLKej8QLuBRHCd5bIO/WwDAGAvB2s=', ...
+                'centerNum', 90, 'centerBuffSize', 437, 'centerSize', 387, ...
+                'centerVerts', 'eJxbnvbhSQYjA0MUAwT//w9Egx4ILKlWGmg3EAlOel+wxK8CAMJkcBI=', ...
+                'baseBuffSize', 73, 'baseSize', 56, 'baseNum', 25, ...
+                'baseTypes', 'eJxjYGBgkETC/40YdBj/M8BAP5OnPAMCdDCHB0FYAIjcBNY=', ...
+                'tcoordBuffSize', 1621, 'tcoordSize', 1463, 'tcoordNum', 90, ...
+                'tcoordCodes', ['eJxdzktKAzAUQNGY5OWD4MCpk+6pM1fjUrqZrkgc1yIEnicQwgn53I/36/utSvkspXw95+NR', newline, ...
+                                'zriU17/1BVfccMeBB5544Y1PU+7LrrjhjgMPPPHCG5+G3JddccMdBx544oU3Pn/mvuyKG+44', newline, ...
+                                '8MALL7zx+SP3ZVfccMeBB5544Y3Pm7kvu+KGOw488MQLb3zeyH3Zz76ft/vl317jTMeBB554', newline, ...
+                                '4Y3PndyYXXHDHQceeOKFNz5ncl92xQ13HHjgiRfe+BfqNhj0'], ...
+                'wcoordBuffSize', 147, 'wcoordSize', 123, 'wcoordNum', 6, ...
+                'wcoordCodes', ['eJw7zegQmsDAwMAGxBxA/P8/Aww4MHCDaUYEfwZTugOYzYSmBqLOiEVsF6o+RiQ1TGh8AJaM', newline, ...
+                                'B+A=']);
+            
+        case 7
+            resourceData = struct(...
+                'patchWidth', 1920, 'patchHeight', 1920, ...
+                'cornerNum', 121, 'cornerBuffSize', 574, 'cornerSize', 511, ...
+                'cornerVerts', ['eJzLTDFiesLIwFDJAMH//zOAQMDK8ANvnqzaxxy/wC7kk4gDAx4wXcD8gHD33H0nDfTsNqge', newline, ...
+                                'tsenVsn3xP7dfVH7zigv3zez9P1+fGqfv2LY//Af4763/6T3Hyl3PICpolrVYTaE1eHEsj/j', newline, ...
+                                '07W995iv7b3ypXb/vSU7sahHBduf7drruWrCfqePrwiqLZJbtDf+bs5+U7PLBNXenKe2T1F6', newline, ...
+                                '/75dG+QQao95HHBAU7dFXv9A0zmOAxohyvtDGbxs0h5Pxxt2IMAh/HdvfoqHnbTIX4Jqmy8t', newline, ...
+                                '2XNjZbxtft0Xu/ycjfbV/bfsJP8qH9ijuvbACZfTB+S45x0AACcJbMk='], ...
+                'centerNum', 100, 'centerBuffSize', 481, 'centerSize', 427, ...
+                'centerVerts', 'eJyr72NQnMDIwJDCAMH//wPRQIDAcj29gbEZBXz65Ro/0G7AAQALy5a5', ...
+                'baseBuffSize', 73, 'baseSize', 56, 'baseNum', 25, ...
+                'baseTypes', 'eJxjYGBgkETC/40YdBj/M8BAP5OnPAMCdDCHB0FYAIjcBNY=', ...
+                'tcoordBuffSize', 1797, 'tcoordSize', 1623, 'tcoordNum', 100, ...
+                'tcoordCodes', ['eJxdzttJBDAQAE3zXhS/LEAZSrGMq7gGq3BrCx7x0B9IuM8XhHBCHvN4q+/3Z5zzec65/c37', newline, ...
+                                '/cx4O8+P9QkWWGGDHQ444YIbno62T7vgCjv+HBuccMEND+c5LYd22BttsMMBB9zxwB03PA2d', newline, ...
+                                'b9thhx1O2LDjhDvueOCOM8/VDjvscMIGN5xxwQ1n3PGMPe1wwwEb3PHEBW/+4yn/xeN1wwkb', newline, ...
+                                '3PHADTdc8cADD2O33LE3+g8bbHDADTfcccEd97g/1w1P2PDDAA1uuOGOGz5i+qX9aYcddtjg', newline, ...
+                                'hz9eA9n7HnU='], ...
+                'wcoordBuffSize', 147, 'wcoordSize', 123, 'wcoordNum', 6, ...
+                'wcoordCodes', ['eJyz5555P4GBgYENiDmA+P9/BhhwYOBm6P9vsJ8Rwr3KctYbLAYDjFA1V1537WNE4gPBRq7/', newline, ...
+                                '28BqmKBiB1ilwObA+AuO6O8HANJOE88=']);
+            
+        case 8
+            resourceData = struct(...
+                'patchWidth', 2112, 'patchHeight', 2112, ...
+                'cornerNum', 144, 'cornerBuffSize', 675, 'cornerSize', 603, ...
+                'cornerVerts', 'eJxjYGBgcGBiYJjAAMH//zMMRyDH/HnBQLuBLuASy5V/A+0GKAAAq1AHvQ==', ...
+                'centerNum', 121, 'centerBuffSize', 578, 'centerSize', 515, ...
+                'centerVerts', 'eJzTfmR36gkjA0MlAwT//w9EQxRY7KpNH2g3kACK0g6YD5ztxx8e3AthAQCkoO7h', ...
+                'baseBuffSize', 85, 'baseSize', 67, 'baseNum', 36, ...
+                'baseTypes', 'eJxjYGBgUEHC//8DCQY3Jn4eBhSwksnLmgEN3GQ+3gqkALmmBiY=', ...
+                'tcoordBuffSize', 2166, 'tcoordSize', 1959, 'tcoordNum', 121, ...
+                'tcoordCodes', ['eJxdzstJRTEUQNFrfieJ6NyZxdiUM0uwBruwLgt4yoPAcQVCWCGf/fTy8/YZ1/V+XdfH37zd', newline, ...
+                                'rjNer8f7+oALrrjhjgcOPPHCG5/G3JtdcMUNdzxw4IkX3vg05d7sgituuOOBA0+88ManIfdm', newline, ...
+                                'F1xxwx0PHHjihTc+f+be7IIrbrjjgQNPvPDG54/cm11wxQ33+/x+/or/zflM4IkX3vi8mZuz', newline, ...
+                                'C6644Y4HDjzxwhufN3JvdsEVN9zxwIEnXnjjcyf3ZhdcccMdDxx44oU3Pmdyb3bBFTfc8cCB', newline, ...
+                                'J15447OXe7MLrrjhjgcOPPHCG/8CZ1gfaQ=='], ...
+                'wcoordBuffSize', 204, 'wcoordSize', 175, 'wcoordNum', 9, ...
+                'wcoordCodes', ['eJzbysR3cAIDAwMnEAsA8f//DDDgwMANphnR+ExofIbfTCb1UHXIehjR9ID47qyCQXB9UHFk', newline, ...
+                                'PUxoepjusTn0IokBAH3qCvM=']);
+            
+        case 9
+            resourceData = struct(...
+                'patchWidth', 2304, 'patchHeight', 2112, ...
+                'cornerNum', 156, 'cornerBuffSize', 728, 'cornerSize', 651, ...
+                'cornerVerts', 'eJxjYGBgKGBiYJjDAMH//zOMEGDGPPXTQLthwMA3FusrA+0GdAAABKgHcg==', ...
+                'centerNum', 132, 'centerBuffSize', 622, 'centerSize', 555, ...
+                'centerVerts', 'eJzj4/NsE2BiYGhhgOD//4FoqALf3fnGA+0GOgH5xbf/0tlKANsxFlY=', ...
+                'baseBuffSize', 85, 'baseSize', 67, 'baseNum', 36, ...
+                'baseTypes', 'eJxjYGBgUEHC//8DCQY3Jn4eBhSwksnLmgEN3GQ+3gqkALmmBiY=', ...
+                'tcoordBuffSize', 2364, 'tcoordSize', 2139, 'tcoordNum', 132, ...
+                'tcoordCodes', ['eJxdz7lNKDAQQEHj+whoAYlGKIeYmJAO6YYE/pewtIyzsez181d6fXqZKX2kf+shpe/vdNdT', newline, ...
+                                'Oul3948zLrjihjseeOKFNz74Nsf+6IwLrrjhjgeeeOGND76NsT8644IrbrjjgSdeeOODb1Ps', newline, ...
+                                'j8644Iob7njgiRfe+ODbEPujMy644oY7HnjihTc++L4Z+6MzLvj/rOfHzxb3Gmc6HnjihTc+', newline, ...
+                                '+L4R/xCdccEVN9zxwBMvvPHBd2bsj8644Iob7njgiRfe+OA7I/ZHZ1xwxQ13PPDEC2988L0T', newline, ...
+                                '+6MzLrjihjseeOKFNz74non90RkXXHHDHQ88o9/S+/1/PLPxwT+3LiHh'], ...
+                'wcoordBuffSize', 204, 'wcoordSize', 175, 'wcoordNum', 9, ...
+                'wcoordCodes', ['eJzbysR3cAIDAwMnEAsA8f//DDDgwMANphnR+ExofIbfTCb1UHXIehjR9ID47qyCQXB9UHFk', newline, ...
+                                'PUxoepjusTn0IokBAH3qCvM=']);
+            
+        case 10
+            resourceData = struct(...
+                'patchWidth', 2304, 'patchHeight', 2496, ...
+                'cornerNum', 182, 'cornerBuffSize', 842, 'cornerSize', 755, ...
+                'cornerVerts', 'eJxjYGBguMHEwLCNAYL//2cYBSggi/nA6oF2w+AHTqxdGwbaDUQCALnEB54=', ...
+                'centerNum', 156, 'centerBuffSize', 728, 'centerSize', 651, ...
+                'centerVerts', 'eJxbl7vpVQETA8McBgj+/x+IRgEWoC+hUD3Qbhhy4L2HZCyxagHbw3ad', ...
+                'baseBuffSize', 92, 'baseSize', 73, 'baseNum', 42, ...
+                'baseTypes', 'eJxjYGBg0ELC//8zgEEQk7kgAzp4x1TniyHIsJIlZQMDAwDkSAaV', ...
+                'tcoordBuffSize', 2787, 'tcoordSize', 2523, 'tcoordNum', 156, ...
+                'tcoordCodes', ['eJxdz7ltHTAQQEGa9+HEHagyFfahLlSAFLkPl+HoW4EIrGezIXg8Pvr7x+dK6S19zY+Uns90', newline, ...
+                                '5yWd9L36nzMuuOKGOx544oU3Pvg2x/7ojAuuuOGOB5544Y0Pvo2xPzrjgituuOOBJ15444Nv', newline, ...
+                                'U+yPzrjgihvueOCJF9744NsQ+6MzLrjihjseeOKFNz74vhn7ozMuuOKGOx544oU3Pvi+Efuj', newline, ...
+                                '87dff/3+E/8Q91TccMcDT7zwxgffO+MfojMuuOKGOx544oU3PvjeEfujMy644oY7HnjihTc+', newline, ...
+                                '+J6J/dEZF1xxwx0PPPHCGx9898T+6IwLrrjhjgeeeOGND75rsT8644IrbrjjgSdeeOODv+Zv', newline, ...
+                                'ebykn/whOuOCK26444EnXnjjg/8BjuEqeQ=='], ...
+                'wcoordBuffSize', 204, 'wcoordSize', 175, 'wcoordNum', 9, ...
+                'wcoordCodes', ['eJzbysR3cAIDAwMnEAsA8f//DDDgwMANphnR+ExofIbfTCb1UHXIehjR9ID47qyCQXB9UHFk', newline, ...
+                                'PUxoepjusTn0IokBAH3qCvM=']);
+            
+        case 11
+            resourceData = struct(...
+                'patchWidth', 2304, 'patchHeight', 2688, ...
+                'cornerNum', 195, 'cornerBuffSize', 899, 'cornerSize', 807, ...
+                'cornerVerts', 'eJxjYGBg4GFmYDjMAMH//zOMAoKghbmUb6DdMERBH0vk8oF2A+kAADZ4BjA=', ...
+                'centerNum', 168, 'centerBuffSize', 785, 'centerSize', 703, ...
+                'centerVerts', 'eJyrm+sgsICJgWEFAwT//w9EQw3M3fxwxUC7gZZg5cTDnwbaDYMBLJ5+2xFVBADHDqr4', ...
+                'baseBuffSize', 92, 'baseSize', 73, 'baseNum', 42, ...
+                'baseTypes', 'eJxjYGBg0ELC//8zgEEQk7kgAzp4x1TniyHIsJIlZQMDAwDkSAaV', ...
+                'tcoordBuffSize', 2998, 'tcoordSize', 2715, 'tcoordNum', 168, ...
+                'tcoordCodes', ['eJxdz7ttHTEQQNEV/x85cgPK5ZKcuQ0HKkaB6lAPKkWx7Ac8AqMzwQKH4JKXf+fH+8u6rrfr', newline, ...
+                                '/zxc19fXdebp2td99ZsTzrjgihvueOCJF974NMf+6IQzLrjihjseeOKFNz6NsT864YwLrrjh', newline, ...
+                                'jgeeeOGNT1Psj04444IrbrjjgSdeeOPTEPujE8644Iob7njgiRfe+NwZ+6MTzrjgihvueOCJ', newline, ...
+                                'F9743BH7oxPOuOCKG+544IkXvn1///zzHNfOufEN0QlnXHDFDXc88MQLb3zOiP3RCWdccMUN', newline, ...
+                                'dzzwxAtvfP6J/dEJZ1xwxQ13PPDEC2989sT+6IQzLrjihjseeOKFNz5rsT864YwLrrjhjgee', newline, ...
+                                'eOGNb/NIf3TCGRdcccMdDzzxwhvf5gf90QlnXHDFDXc88Iz+NV8/72+Iezb+B5r8LDE='], ...
+                'wcoordBuffSize', 204, 'wcoordSize', 175, 'wcoordNum', 9, ...
+                'wcoordCodes', ['eJzbysR3cAIDAwMnEAsA8f//DDDgwMANphnR+ExofIbfTCb1UHXIehjR9ID47qyCQXB9UHFk', newline, ...
+                                'PUxoepjusTn0IokBAH3qCvM=']);
+            
+        case 12
+            resourceData = struct(...
+                'patchWidth', 2304, 'patchHeight', 2688, ...
+                'cornerNum', 195, 'cornerBuffSize', 899, 'cornerSize', 807, ...
+                'cornerVerts', 'eJxjYGBg4GFmYDjMAMH//zOMAoKghbmUb6DdMERBH0vk8oF2A+kAADZ4BjA=', ...
+                'centerNum', 168, 'centerBuffSize', 785, 'centerSize', 703, ...
+                'centerVerts', 'eJyrm+sgsICJgWEFAwT//w9EQw3M3fxwxUC7gZZg5cTDnwbaDYMBLJ5+2xFVBADHDqr4', ...
+                'baseBuffSize', 92, 'baseSize', 73, 'baseNum', 42, ...
+                'baseTypes', 'eJxjYGBg0ELC//8zgEEQk7kgAzp4x1TniyHIsJIlZQMDAwDkSAaV', ...
+                'tcoordBuffSize', 2998, 'tcoordSize', 2715, 'tcoordNum', 168, ...
+                'tcoordCodes', ['eJxdz7ttHTEQQNEV/x85cgPK5ZKcuQ0HKkaB6lAPKkWx7Ac8AqMzwQKH4JKXf+fH+8u6rrfr', newline, ...
+                                '/zxc19fXdebp2td99ZsTzrjgihvueOCJF974NMf+6IQzLrjihjseeOKFNz6NsT864YwLrrjh', newline, ...
+                                'jgeeeOGNT1Psj04444IrbrjjgSdeeOPTEPujE8644Iob7njgiRfe+NwZ+6MTzrjgihvueOCJ', newline, ...
+                                'F9743BH7oxPOuOCKG+544IkXvn1///zzHNfOufEN0QlnXHDFDXc88MQLb3zOiP3RCWdccMUN', newline, ...
+                                'dzzwxAtvfP6J/dEJZ1xwxQ13PPDEC2989sT+6IQzLrjihjseeOKFNz5rsT864YwLrrjhjgee', newline, ...
+                                'eOGNb/NIf3TCGRdcccMdDzzxwhvf5gf90QlnXHDFDXc88Iz+NV8/72+Iezb+B5r8LDE='], ...
+                'wcoordBuffSize', 257, 'wcoordSize', 223, 'wcoordNum', 12, ...
+                'wcoordCodes', ['eJxbxCwfeYCBgYEHiAWA+P9/BhhwYOAG04xofCY0PkwNmO/F/HoJlM+IpocRTQ8Tqh38bLkP', newline, ...
+                                'UcSY0NSAADOau5jR1EP5Hzh83MBiAEi2DGM=']);
+    end
+end
+    
+    function wcoordCodes = generateWCoordCodes(size)
+        % Генерация WCOORD_CODES для заданного размера
+        % Это упрощенная версия, в реальности данные должны быть корректными
+        base64data = 'eJybzuDAqcDAwMAExCxA/P8/AxiwMNnyAikHBm4In2E+U7YZAwMjVEyX5XwWSBQA1vgGmA==';
+        wcoordCodes = base64data;
+    end
+
+    function toggleSymX()
+        symXEnabled = get(symXCheck, 'Value');
+        if symXEnabled
+            set(symLineX, 'Visible', 'on');
+        else
+            set(symLineX, 'Visible', 'off');
+        end
+        updateSymmetryStatus();
+    end
+    
+    function toggleSymY()
+        symYEnabled = get(symYCheck, 'Value');
+        if symYEnabled
+            set(symLineY, 'Visible', 'on');
+        else
+            set(symLineY, 'Visible', 'off');
+        end
+        updateSymmetryStatus();
+    end
+    
+    function toggleSymDiag1()
+        symDiag1Enabled = get(symDiag1Check, 'Value');
+        if symDiag1Enabled
+            set(symLineDiag1, 'Visible', 'on');
+        else
+            set(symLineDiag1, 'Visible', 'off');
+        end
+        updateSymmetryStatus();
+    end
+    
+    function toggleSymDiag2()
+        symDiag2Enabled = get(symDiag2Check, 'Value');
+        if symDiag2Enabled
+            set(symLineDiag2, 'Visible', 'on');
+        else
+            set(symLineDiag2, 'Visible', 'off');
+        end
+        updateSymmetryStatus();
+    end
+    
+    function updateSymmetryStatus()
+        statusParts = {};
+        if symXEnabled
+            statusParts{end+1} = 'X';
+        end
+        if symYEnabled
+            statusParts{end+1} = 'Y';
+        end
+        if symDiag1Enabled
+            statusParts{end+1} = 'Diag1';
+        end
+        if symDiag2Enabled
+            statusParts{end+1} = 'Diag2';
+        end
+        if rotationSymmetryEnabled
+            statusParts{end+1} = sprintf('Rot(%d)', playerCount);
+        end
+        
+        if isempty(statusParts)
+            set(symStatusText, 'String', 'Симметрия выключена');
+        else
+            set(symStatusText, 'String', sprintf('Симметрия: %s', strjoin(statusParts, ', ')));
+        end
+    end
+
+    set(ax, 'ButtonDownFcn', []);
+    set(ax, 'UIContextMenu', []);
+    set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+    set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+end
