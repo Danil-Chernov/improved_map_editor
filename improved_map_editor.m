@@ -27,16 +27,33 @@ function point_plotter_gui()
                   'Магента', 'Циан', 'Оранжевый', 'Фиолетовый'};
     
     % Типы зданий
-    buildingTypes = {
-        'Condottieri Outpost', 'Аванпост кондотьеров';
-        'Engraver', 'Гравер';
-        'Fortress', 'Крепость';
-        'Tower', 'Башня';
-        'Barracks', 'Казармы';
-        'Temple', 'Храм';
-        'Market', 'Рынок';
-        'Mine', 'Шахта'
-    };
+buildingTypes = {
+    'SmallCity', 'Малый город';
+    'Alchemy Workshop', 'Алхимическая мастерская';
+    'Big Huge Salamander Nest', 'Огромное гнездо саламандр';
+    'Camp', 'Лагерь';
+    'Cave', 'Пещера';
+    'Condottieri Outpost', 'Аванпост кондотьеров';
+    'Engraver', 'Гравер';
+    'Glass Spire', 'Стеклянный шпиль';
+    'Heretic Hideaway', 'Убежище еретиков';
+    'Inn', 'Таверна';
+    'Large Salamander Nest', 'Большое гнездо саламандр';
+    'Mining Company', 'Горнодобывающая компания';
+    'Oasis', 'Оазис';
+    'Pantheon', 'Пантеон';
+    'Power Plant', 'Электростанция';
+    'Reliquary', 'Реликварий';
+    'Salamander Nest', 'Гнездо саламандр';
+    'Sepulcher', 'Гробница';
+    'Shaman Stones', 'Камни шамана';
+    'Trading Post', 'Торговый пост';
+    'Transmuter', 'Трансмутатор';
+    'Treasure Hoard', 'Сокровищница'
+};
+
+% Добавляем пункт "Custom..." для своего типа
+buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     
     % Типы защитников
     defenderTypes = {
@@ -240,10 +257,22 @@ function point_plotter_gui()
     
     buildingPopup = uicontrol('Parent', tab1, ...
                               'Style', 'popupmenu', ...
-                              'String', buildingTypes(:,1), ...
+                              'String', buildingTypesList, ...
                               'Units', 'pixels', ...
-                              'Position', [90, 355, 300, 22], ...
+                              'Position', [90, 355, 200, 22], ...
                               'Callback', @(~,~) selectBuilding());
+    
+    % Поле для своего типа (появляется при выборе Custom...)
+    customTypeEdit = uicontrol('Parent', tab1, ...
+                               'Style', 'edit', ...
+                               'String', '', ...
+                               'Units', 'pixels', ...
+                               'Position', [295, 355, 100, 22], ...
+                               'Enable', 'off', ...
+                               'Callback', @(~,~) updateCustomType());
+    
+    % Переменная для хранения своего типа
+    customBuildingType = '';
     
     % Название
     uicontrol('Parent', tab1, ...
@@ -2287,8 +2316,25 @@ end
     % ========== ОСТАЛЬНЫЕ ФУНКЦИИ ==========
     
     function selectBuilding()
-        currentBuildingType = get(buildingPopup, 'Value');
-        set(statusBar, 'String', sprintf('Выбран тип: %s', buildingTypes{currentBuildingType, 1}));
+        idx = get(buildingPopup, 'Value');
+        if idx <= size(buildingTypes, 1)
+            currentBuildingType = idx;
+            set(customTypeEdit, 'Enable', 'off');
+            set(statusBar, 'String', sprintf('Выбран тип: %s', buildingTypes{currentBuildingType, 1}));
+        else
+            currentBuildingType = idx;  % сохраняем, чтобы знать, что выбран custom
+            set(customTypeEdit, 'Enable', 'on');
+            if isempty(get(customTypeEdit, 'String'))
+                set(customTypeEdit, 'String', 'MyCustomBuilding');
+            end
+            customBuildingType = get(customTypeEdit, 'String');
+            set(statusBar, 'String', sprintf('Свой тип: %s', customBuildingType));
+        end
+    end
+
+    function updateCustomType()
+        customBuildingType = get(customTypeEdit, 'String');
+        set(statusBar, 'String', sprintf('Свой тип: %s', customBuildingType));
     end
     
     function updateBuildingName()
@@ -2380,7 +2426,14 @@ end
         y = max(0, min(128, y));
         
         buildingInfo = struct();
-        buildingInfo.buildingType = buildingTypes{currentBuildingType, 1};
+        if currentBuildingType <= size(buildingTypes, 1)
+            buildingInfo.buildingType = buildingTypes{currentBuildingType, 1};
+        else
+            buildingInfo.buildingType = customBuildingType;
+            if isempty(buildingInfo.buildingType)
+                buildingInfo.buildingType = 'CustomBuilding';
+            end
+        end
         buildingInfo.buildingName = currentBuildingName;
         buildingInfo.defenders = defenderList;
         
