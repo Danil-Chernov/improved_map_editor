@@ -2639,10 +2639,18 @@ end
     newline = char(10);
     xmlContent = '';
     
-    % ===== MIXED GROUPS (здания) =====
-    if ~isempty(points)
+    % Проверяем, есть ли что экспортировать
+    hasBuildings = ~isempty(points);
+    hasResources = ~isempty(resourcePoints);
+    hasStarts = ~isempty(startPoints);
+    
+    % Открываем общую обёртку для зданий (даже если их нет, но нужно для структуры)
+    if hasBuildings
         xmlContent = ['    <CASTMEMBER type="Group" name="Mixed Groups">', newline];
-        
+    end
+    
+    % ===== MIXED GROUPS (здания) =====
+    if hasBuildings
         for g = 1:length(mixedGroups)
             groupName = mixedGroups{g};
             buildingIndices = groupBuildings{g};
@@ -2680,7 +2688,7 @@ end
                     parts = strsplit(defStr);
                     if length(parts) >= 3
                         count = parts{1};
-                        defType = parts{3};
+                        defType = strjoin(parts(3:end));
                         defendersXML = [defendersXML, '                <DEFENDER defenders_min="', count, '" defenders_max="', count, '" defender_type="', defType, '" defender_spawn_rate_override="-1"/>', newline];
                     end
                 end
@@ -2718,7 +2726,7 @@ end
     end
     
     % ===== РЕСУРСЫ (TIMONIUM) =====
-    if ~isempty(resourcePoints)
+    if hasResources
         for g = 1:length(resourceGroups)
             resIndices = resourceGroupData{g};
             if isempty(resIndices)
@@ -2792,7 +2800,7 @@ end
     end
     
     % ===== СТАРТОВЫЕ ТОЧКИ =====
-    if ~isempty(startPoints)
+    if hasStarts
         xmlContent = [xmlContent, '    <STARTS random="1">', newline];
         
         for i = 1:size(startPoints, 1)
