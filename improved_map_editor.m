@@ -155,6 +155,26 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     resourceHandles = [];
     resourceTextHandles = [];
     resourceCounter = 0;
+
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ ВАРИАТИВНОСТИ ==========
+    difficultyLevels = {'Easy', 'Medium', 'Hard'};
+    difficultyDefenders = cell(1,3);  % {Easy, Medium, Hard} – в каждом ячейке cell array вариантов
+    for i = 1:3
+        difficultyDefenders{i} = {};   % начинаем с пустыми списками вариантов
+    end
+    selectedDifficulty = 1;  % выделенный уровень (1=Easy, 2=Medium, 3=Hard)
+
+    % Хранилище сгенерированных Placement Rules
+    placementRules = {};  % каждый элемент - struct с полями: name, type, chance, mixedGroups (cell array {name, multiplier}), dependant, exclusive
+
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ ГОРОДОВ (ВАРИАТИВНОСТЬ) ==========
+    cityPoints = {};          % cell array: каждый элемент – матрица [x, y] всех точек города
+    cityHandles = {};         % cell array: каждый элемент – массив графических handles
+    cityTextHandles = {};     % cell array: каждый элемент – массив текстовых handles
+    cityCounter = 0;
+    cityDefenders = [];       % матрица cityCounter x 3: индексы вариантов охраны для Easy, Medium, Hard (0 если не назначено)
+    cityPlaceMode = false;
+    selectedCity = 0;
     
     % ========== ПЕРЕМЕННЫЕ ДЛЯ СВЯЗАННЫХ ТОЧЕК ==========
     symmetryGroups = {};  % Массив групп симметрии
@@ -1013,7 +1033,108 @@ resourceInfoText = uicontrol('Parent', tab7, ...
                           'BackgroundColor', [0.95, 0.95, 0.95], ...
                           'Units', 'pixels', ...
                           'Position', [50, 15, 550, 25]);
+
+    % ========== ВКЛАДКА 8: ВАРИАТИВНОСТЬ ==========
+    tab8 = uitab('Parent', tabGroup, 'Title', 'Вариативность');
     
+    % Вложенный tabgroup (уменьшенная высота, сдвинут вниз)
+    innerTabGroup = uitabgroup('Parent', tab8, ...
+                               'Units', 'pixels', ...
+                               'Position', [5, 5, 400, 510]);
+    
+    % ---------- ПОДВКЛАДКА 1: Сложность ----------
+    subTab1 = uitab('Parent', innerTabGroup, 'Title', 'Сложность');
+    
+    uicontrol('Parent', subTab1, 'Style', 'text', 'String', 'Варианты охраны по уровням сложности', ...
+              'FontSize', 11, 'FontWeight', 'bold', ...
+              'Units', 'pixels', 'Position', [10, 460, 370, 25]);
+    
+    % Панели для трёх уровней сложности (уменьшим высоту панели до 110)
+    diffPanelHeight = 110;
+    for lev = 1:3
+        yPos = 20 + (lev-1)*(diffPanelHeight + 5);
+        panel = uipanel('Parent', subTab1, 'Units', 'pixels', ...
+                        'Position', [10, yPos, 370, diffPanelHeight], ...
+                        'Title', ['Уровень: ' difficultyLevels{lev}], 'FontSize', 10);
+        
+        variantList(lev) = uicontrol('Parent', panel, 'Style', 'listbox', ...
+                                     'String', {'(нет вариантов)'}, ...
+                                     'Units', 'pixels', 'Position', [10, 10, 220, 60], ...
+                                     'Value', 1, 'Max', 1, ...
+                                     'Callback', @(src,~) selectVariant(lev, src));
+        
+        uicontrol('Parent', panel, 'Style', 'pushbutton', 'String', '+', ...
+                  'Units', 'pixels', 'Position', [240, 55, 30, 25], ...
+                  'TooltipString', 'Добавить вариант', ...
+                  'Callback', @(~,~) addVariant(lev));
+        uicontrol('Parent', panel, 'Style', 'pushbutton', 'String', '✎', ...
+                  'Units', 'pixels', 'Position', [275, 55, 30, 25], ...
+                  'TooltipString', 'Редактировать', ...
+                  'Callback', @(~,~) editVariant(lev));
+        uicontrol('Parent', panel, 'Style', 'pushbutton', 'String', '✕', ...
+                  'Units', 'pixels', 'Position', [310, 55, 30, 25], ...
+                  'TooltipString', 'Удалить', ...
+                  'BackgroundColor', [1, 0.7, 0.7], ...
+                  'Callback', @(~,~) deleteVariant(lev));
+    end
+    
+    % ---------- ПОДВКЛАДКА 2: Города ----------
+    subTab2 = uitab('Parent', innerTabGroup, 'Title', 'Города');
+    
+    uicontrol('Parent', subTab2, 'Style', 'text', 'String', 'Города (SmallCity)', ...
+              'FontSize', 11, 'FontWeight', 'bold', ...
+              'Units', 'pixels', 'Position', [10, 460, 370, 25]);
+    
+    cityPlaceBtn = uicontrol('Parent', subTab2, 'Style', 'pushbutton', ...
+                             'String', 'Режим размещения городов', ...
+                             'FontSize', 10, 'FontWeight', 'bold', ...
+                             'Units', 'pixels', 'Position', [10, 425, 200, 30], ...
+                             'BackgroundColor', [0.7, 0.9, 1], ...
+                             'Callback', @(~,~) toggleCityPlaceMode());
+    
+    cityPlaceStatus = uicontrol('Parent', subTab2, 'Style', 'text', ...
+                                'String', 'Статус: ВЫКЛ', ...
+                                'FontSize', 10, 'FontWeight', 'bold', ...
+                                'ForegroundColor', [1, 0, 0], ...
+                                'Units', 'pixels', 'Position', [220, 430, 150, 22]);
+    
+    cityListBox = uicontrol('Parent', subTab2, 'Style', 'listbox', ...
+                            'String', {'(нет городов)'}, ...
+                            'Units', 'pixels', 'Position', [10, 280, 250, 140], ...
+                            'Value', 1, 'Max', 1, ...
+                            'Callback', @(~,~) selectCityFromList());
+    
+    uicontrol('Parent', subTab2, 'Style', 'pushbutton', 'String', 'Назначить охрану', ...
+              'Units', 'pixels', 'Position', [270, 400, 110, 25], ...
+              'Callback', @(~,~) assignCityDefenders());
+    
+    uicontrol('Parent', subTab2, 'Style', 'pushbutton', 'String', 'Удалить город', ...
+              'Units', 'pixels', 'Position', [270, 370, 110, 25], ...
+              'BackgroundColor', [1, 0.7, 0.7], ...
+              'Callback', @(~,~) deleteCity());
+    
+    cityInfoText = uicontrol('Parent', subTab2, 'Style', 'text', ...
+                             'String', 'Городов: 0', ...
+                             'FontSize', 10, ...
+                             'HorizontalAlignment', 'left', ...
+                             'Units', 'pixels', 'Position', [10, 250, 370, 22]);
+    
+    uicontrol('Parent', subTab2, 'Style', 'pushbutton', ...
+              'String', 'Сгенерировать правила для городов', ...
+              'FontSize', 10, 'FontWeight', 'bold', ...
+              'Units', 'pixels', 'Position', [10, 210, 370, 30], ...
+              'BackgroundColor', [0.7, 1, 0.7], ...
+              'Callback', @(~,~) generateCityRules());
+    
+    % ---------- ПОДВКЛАДКИ 3 и 4 (заглушки) ----------
+    subTab3 = uitab('Parent', innerTabGroup, 'Title', 'Ресурсы');
+    uicontrol('Parent', subTab3, 'Style', 'text', 'String', 'Настройка ресурсов (будет позже)', ...
+              'FontSize', 11, 'Units', 'pixels', 'Position', [10, 460, 370, 25]);
+    
+    subTab4 = uitab('Parent', innerTabGroup, 'Title', 'Слоты');
+    uicontrol('Parent', subTab4, 'Style', 'text', 'String', 'Настройка слотов (будет позже)', ...
+              'FontSize', 11, 'Units', 'pixels', 'Position', [10, 460, 370, 25]);
+
     % ========== ВЛОЖЕННЫЕ ФУНКЦИИ ==========
     
     function closeApp(~, ~)
@@ -2765,6 +2886,18 @@ end
                                      '      </CASTMEMBER>', newline];
         end
     end
+
+    % ===== ПУСТЫЕ ГРУППЫ СЛОЖНОСТИ (Diff_*) =====
+    % Если они существуют в mixedGroups, экспортируем их как пустые CASTMEMBER
+    diffGroupNames = {'Diff_Easy', 'Diff_Medium', 'Diff_Hard'};
+    for d = 1:length(diffGroupNames)
+        idx = find(strcmp(mixedGroups, diffGroupNames{d}), 1);
+        if ~isempty(idx) && isempty(groupBuildings{idx})
+            xmlContent = [xmlContent, '      <CASTMEMBER type="MixedGroup" name="', diffGroupNames{d}, '" cx="-1" cy="-1" starting_location_index="-1">', newline, ...
+                                     '        <CAST_LANDSCAPES/>', newline, ...
+                                     '      </CASTMEMBER>', newline];
+        end
+    end
     
     % ===== РЕСУРСЫ (TIMONIUM) =====
     if ~isempty(resourcePoints)
@@ -2854,6 +2987,45 @@ end
         xmlContent = [xmlContent, '    </STARTS>', newline];
     end
     
+   % ===== PLACEMENT RULES =====
+    if ~isempty(placementRules)
+        xmlContent = [xmlContent, '  <PLACEMENT_RULES run_rules="1">', newline];
+        xmlContent = [xmlContent, '    <OFF_LIMITS/>', newline];
+        
+        for r = 1:length(placementRules)
+            rule = placementRules{r};
+            xmlContent = [xmlContent, '    <PLACEMENT_RULE name="', rule.name, '" type="', rule.type, '" number="0" chance="', rule.chance, '" spacing="0" group_spacing="0" pattern="1" players_keep_away="0" players_stay_near="0" center_keep_away="0" center_stay_near="0" edge_keep_away="0" edge_stay_near="0" tribute_index="-1" tribute_string="Not Set" defenders_min="0" defenders_max="0" defender_spawn_rate_override="-1" defender_type="Default" village_type="Default" difficulty_flags="15">', newline];
+            
+            xmlContent = [xmlContent, '      <MIXED_GROUPS>', newline];
+            if ~isempty(rule.mixedGroups)
+                for mg = 1:size(rule.mixedGroups, 1)
+                    xmlContent = [xmlContent, '        <MIXED_GROUP name="', rule.mixedGroups{mg,1}, '" multiplier="', rule.mixedGroups{mg,2}, '"/>', newline];
+                end
+            end
+            xmlContent = [xmlContent, '      </MIXED_GROUPS>', newline];
+            
+            xmlContent = [xmlContent, '      <DEPENDANT_ENTRIES>', newline];
+            if ~isempty(rule.dependant)
+                for dep = 1:length(rule.dependant)
+                    xmlContent = [xmlContent, '        <MIXED_GROUP name="', rule.dependant{dep}, '"/>', newline];
+                end
+            end
+            xmlContent = [xmlContent, '      </DEPENDANT_ENTRIES>', newline];
+            
+            xmlContent = [xmlContent, '      <EXCLUSIVE_ENTRIES>', newline];
+            if ~isempty(rule.exclusive)
+                for exc = 1:length(rule.exclusive)
+                    xmlContent = [xmlContent, '        <MIXED_GROUP name="', rule.exclusive{exc}, '"/>', newline];
+                end
+            end
+            xmlContent = [xmlContent, '      </EXCLUSIVE_ENTRIES>', newline];
+            
+            xmlContent = [xmlContent, '    </PLACEMENT_RULE>', newline];
+        end
+        
+        xmlContent = [xmlContent, '  </PLACEMENT_RULES>', newline];
+    end
+
     if isempty(xmlContent)
         xmlContent = '<!-- Ничего не экспортировано -->';
     end
@@ -3131,8 +3303,479 @@ end
         end
     end
 
+    % Инициализация отображения вариантов охраны на вкладке "Вариативность"
+    for lev = 1:3
+        refreshVariantList(lev);
+    end
+
     set(ax, 'ButtonDownFcn', []);
     set(ax, 'UIContextMenu', []);
     set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
     set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+
+    % ========== ФУНКЦИИ ВАРИАТИВНОСТИ (сложность) ==========
+    
+    function selectVariant(lev, src)
+        % Просто обновляем выбранный индекс
+        % Ничего дополнительного не требуется
+    end
+
+    function addVariant(lev)
+        % Создаём новый пустой вариант и открываем редактор
+        newIdx = length(difficultyDefenders{lev}) + 1;
+        difficultyDefenders{lev}{newIdx} = {};  % пустой список защитников
+        openDefenderEditor(lev, newIdx);
+        refreshVariantList(lev);
+    end
+
+    function editVariant(lev)
+        idx = get(variantList(lev), 'Value');
+        if idx > length(difficultyDefenders{lev})
+            return;
+        end
+        openDefenderEditor(lev, idx);
+        refreshVariantList(lev);
+    end
+
+    function deleteVariant(lev)
+        idx = get(variantList(lev), 'Value');
+        if idx > length(difficultyDefenders{lev})
+            return;
+        end
+        difficultyDefenders{lev}(idx) = [];
+        if idx > length(difficultyDefenders{lev})
+            set(variantList(lev), 'Value', max(1, length(difficultyDefenders{lev})));
+        end
+        refreshVariantList(lev);
+    end
+
+    function refreshVariantList(lev)
+        % Обновляет содержимое listbox для уровня lev
+        defs = difficultyDefenders{lev};
+        if isempty(defs)
+            set(variantList(lev), 'String', {'(нет вариантов)'}, 'Value', 1);
+        else
+            items = cell(1, length(defs));
+            for i = 1:length(defs)
+                if isempty(defs{i})
+                    items{i} = sprintf('Вариант %d: (пусто)', i);
+                else
+                    items{i} = sprintf('Вариант %d: %s', i, strjoin(defs{i}, ', '));
+                end
+            end
+            set(variantList(lev), 'String', items);
+            if get(variantList(lev), 'Value') > length(items)
+                set(variantList(lev), 'Value', length(items));
+            end
+        end
+    end
+
+    function openDefenderEditor(lev, variantIdx)
+        % Открывает модальное окно для редактирования списка защитников
+        % lev – уровень сложности (1-3), variantIdx – индекс варианта
+        dlg = dialog('Name', sprintf('Охрана: %s - Вариант %d', difficultyLevels{lev}, variantIdx), ...
+                     'Position', [400, 300, 350, 400], ...
+                     'WindowStyle', 'modal');
+        
+        % Список защитников (показываем текущий набор)
+        currentDefs = difficultyDefenders{lev}{variantIdx};
+        if isempty(currentDefs)
+            currentDefs = {};
+        end
+        
+        % Listbox
+        lb = uicontrol('Parent', dlg, 'Style', 'listbox', ...
+                       'String', currentDefs, ...
+                       'Units', 'pixels', 'Position', [20, 100, 200, 250], ...
+                       'Value', 1, 'Max', 2);
+        
+        % Элементы для добавления нового защитника
+        uicontrol('Parent', dlg, 'Style', 'text', 'String', 'Тип:', ...
+                  'Position', [230, 330, 30, 20], 'HorizontalAlignment', 'left');
+        typePopup = uicontrol('Parent', dlg, 'Style', 'popupmenu', ...
+                             'String', defenderTypes(:,1), ...
+                             'Position', [260, 330, 80, 22]);
+        uicontrol('Parent', dlg, 'Style', 'text', 'String', 'Кол-во:', ...
+                  'Position', [230, 300, 40, 20], 'HorizontalAlignment', 'left');
+        countEdit = uicontrol('Parent', dlg, 'Style', 'edit', ...
+                             'String', '2', 'Position', [275, 300, 50, 22]);
+        
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', '+ Добавить', ...
+                  'Position', [230, 260, 100, 30], ...
+                  'Callback', @(~,~) addDefToVariant());
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Удалить', ...
+                  'Position', [230, 220, 100, 30], ...
+                  'Callback', @(~,~) removeDefFromVariant());
+        
+        % Кнопки Сохранить/Отмена
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Сохранить', ...
+                  'Position', [70, 30, 100, 40], ...
+                  'Callback', @(~,~) saveAndClose());
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Отмена', ...
+                  'Position', [190, 30, 100, 40], ...
+                  'Callback', @(~,~) delete(dlg));
+        
+        % Вложенные функции модального окна
+        function addDefToVariant()
+            idx = get(typePopup, 'Value');
+            defType = defenderTypes{idx, 1};
+            cnt = str2double(get(countEdit, 'String'));
+            if isnan(cnt) || cnt < 1
+                cnt = 1;
+            end
+            newEntry = sprintf('%d x %s', cnt, defType);
+            currentList = get(lb, 'String');
+            if isempty(currentList) || isequal(currentList, {''})
+                currentList = {newEntry};
+            else
+                currentList{end+1} = newEntry;
+            end
+            set(lb, 'String', currentList);
+        end
+        
+        function removeDefFromVariant()
+            sel = get(lb, 'Value');
+            currentList = get(lb, 'String');
+            if isempty(currentList) || isequal(currentList, {''})
+                return;
+            end
+            currentList(sel) = [];
+            set(lb, 'String', currentList, 'Value', min(sel(1), length(currentList)));
+        end
+        
+        function saveAndClose()
+            finalList = get(lb, 'String');
+            if isempty(finalList) || (iscell(finalList) && isempty(finalList{1}))
+                finalList = {};
+            end
+            difficultyDefenders{lev}{variantIdx} = finalList;
+            refreshVariantList(lev);
+            delete(dlg);
+        end
+    end
+
+  % ========== ФУНКЦИИ УПРАВЛЕНИЯ ГОРОДАМИ ==========
+    
+    function toggleCityPlaceMode()
+        cityPlaceMode = ~cityPlaceMode;
+        if cityPlaceMode
+            set(cityPlaceBtn, 'BackgroundColor', [0.5, 0.8, 1]);
+            set(cityPlaceStatus, 'String', 'Статус: ВКЛ', 'ForegroundColor', [0, 0.8, 0]);
+            if placeMode, placeMode = false; set(placeModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]); end
+            if resourceMode, resourceMode = false; set(resourceModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]); end
+            if startPointMode, startPointMode = false; end
+            set(ax, 'ButtonDownFcn', @addCityPoint);
+            set(statusBar, 'String', 'Режим размещения городов включен. Кликните на карту.');
+        else
+            set(cityPlaceBtn, 'BackgroundColor', [0.7, 0.9, 1]);
+            set(cityPlaceStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+            set(ax, 'ButtonDownFcn', []);
+            set(statusBar, 'String', 'Режим размещения городов выключен.');
+        end
+    end
+
+    function addCityPoint(~, event)
+        if ~cityPlaceMode, return; end
+        clickX = event.IntersectionPoint(1);
+        clickY = event.IntersectionPoint(2);
+        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128, return; end
+        x = round(clickX); y = round(clickY);
+        x = max(0, min(128, x)); y = max(0, min(128, y));
+        
+        % Собираем все симметричные точки (как обычно)
+        uniquePts = [];
+        uniquePts = addUniqueCoordToList(uniquePts, x, y);
+        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, y); end
+        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, 128-y); end
+        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
+        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-y, 128-x); end
+        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+            uniquePts = addUniqueCoordToList(uniquePts, 128-y, x);
+            uniquePts = addUniqueCoordToList(uniquePts, y, 128-x);
+        end
+        if rotationSymmetryEnabled && playerCount >= 2
+            center = 64; dx = x - center; dy = y - center;
+            angle = 2 * pi / playerCount;
+            for k = 1:(playerCount - 1)
+                rotAngle = k * angle;
+                newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
+                newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
+                newX = round(center + newDx); newY = round(center + newDy);
+                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                    uniquePts = addUniqueCoordToList(uniquePts, newX, newY);
+                end
+            end
+        end
+        
+        % Если симметрия включена – все точки объединяем в один город.
+        % Если нет – каждая точка становится отдельным городом.
+        if any([symXEnabled, symYEnabled, symDiag1Enabled, symDiag2Enabled, rotationSymmetryEnabled])
+            % Группируем все точки в один город
+            cityCounter = cityCounter + 1;
+            cityPoints{cityCounter} = uniquePts;
+            cityHandles{cityCounter} = [];
+            cityTextHandles{cityCounter} = [];
+            for i = 1:size(uniquePts, 1)
+                h = plot(ax, uniquePts(i,1), uniquePts(i,2), 's', ...
+                         'MarkerSize', 14, 'MarkerFaceColor', [0.8, 0.8, 1], ...
+                         'MarkerEdgeColor', 'k', 'LineWidth', 2, ...
+                         'Tag', sprintf('city_%d', cityCounter));
+                cityHandles{cityCounter} = [cityHandles{cityCounter}; h];
+                t = text(ax, uniquePts(i,1)+3, uniquePts(i,2)+3, sprintf('C%d', cityCounter), ...
+                         'FontSize', 8, 'FontWeight', 'bold', 'Color', [0, 0, 0.6]);
+                cityTextHandles{cityCounter} = [cityTextHandles{cityCounter}; t];
+            end
+            % Инициализируем охрану (не назначена)
+            cityDefenders(cityCounter, 1:3) = 0;
+        else
+            % Без симметрии – каждая точка отдельный город
+            for i = 1:size(uniquePts, 1)
+                cityCounter = cityCounter + 1;
+                cityPoints{cityCounter} = uniquePts(i,:);
+                h = plot(ax, uniquePts(i,1), uniquePts(i,2), 's', ...
+                         'MarkerSize', 14, 'MarkerFaceColor', [0.8, 0.8, 1], ...
+                         'MarkerEdgeColor', 'k', 'LineWidth', 2, ...
+                         'Tag', sprintf('city_%d', cityCounter));
+                cityHandles{cityCounter} = h;
+                t = text(ax, uniquePts(i,1)+3, uniquePts(i,2)+3, sprintf('C%d', cityCounter), ...
+                         'FontSize', 8, 'FontWeight', 'bold', 'Color', [0, 0, 0.6]);
+                cityTextHandles{cityCounter} = t;
+                cityDefenders(cityCounter, 1:3) = 0;
+            end
+        end
+        
+        updateCityList();
+        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+    end
+
+    function u = addUniqueCoordToList(u, xx, yy)
+        if xx < 0 || xx > 128 || yy < 0 || yy > 128, return; end
+        for i = 1:size(u, 1)
+            if u(i,1) == xx && u(i,2) == yy, return; end
+        end
+        u = [u; xx, yy];
+    end
+
+    function updateCityList()
+        if cityCounter == 0
+            set(cityListBox, 'String', {'(нет городов)'});
+            set(cityInfoText, 'String', 'Городов: 0');
+        else
+            items = cell(cityCounter, 1);
+            for i = 1:cityCounter
+                pts = cityPoints{i};
+                numPts = size(pts, 1);
+                if numPts == 1
+                    coordStr = sprintf('(%d, %d)', pts(1,1), pts(1,2));
+                else
+                    coordStr = sprintf('(%d точек)', numPts);
+                end
+                % Проверяем статус охраны
+                if all(cityDefenders(i, :) > 0)
+                    guardStatus = ' [Охрана: Easy/Medium/Hard]';
+                elseif any(cityDefenders(i, :) > 0)
+                    guardStatus = ' [Охрана: частично]';
+                else
+                    guardStatus = ' [Без охраны]';
+                end
+                items{i} = sprintf('#%d: %s%s', i, coordStr, guardStatus);
+            end
+            set(cityListBox, 'String', items);
+            set(cityInfoText, 'String', sprintf('Городов: %d', cityCounter));
+            if selectedCity > cityCounter, selectedCity = max(1, cityCounter); end
+        end
+    end
+
+    function selectCityFromList()
+        sel = get(cityListBox, 'Value');
+        if ~isempty(sel) && sel <= cityCounter
+            selectedCity = sel;
+            set(statusBar, 'String', sprintf('Выбран город #%d', sel));
+        end
+    end
+
+    function assignCityDefenders()
+        if selectedCity < 1 || selectedCity > cityCounter
+            set(statusBar, 'String', 'Сначала выберите город из списка!');
+            return;
+        end
+        dlg = dialog('Name', sprintf('Охрана города #%d', selectedCity), ...
+                     'Position', [400, 300, 300, 300], 'WindowStyle', 'modal');
+        uicontrol('Parent', dlg, 'Style', 'text', 'String', 'Выберите варианты охраны:', ...
+                  'FontSize', 10, 'FontWeight', 'bold', 'Position', [15, 250, 270, 25]);
+        popups = gobjects(1,3);
+        labels = {'Easy','Medium','Hard'};
+        for lev = 1:3
+            uicontrol('Parent', dlg, 'Style', 'text', 'String', labels{lev}, ...
+                      'Position', [30, 220 - (lev-1)*35, 60, 20]);
+            variants = difficultyDefenders{lev};
+            if isempty(variants)
+                items = {'(нет вариантов)'};
+            else
+                items = cell(1, length(variants));
+                for v = 1:length(variants)
+                    if isempty(variants{v})
+                        items{v} = sprintf('Вариант %d: (пусто)', v);
+                    else
+                        items{v} = sprintf('Вариант %d: %s', v, strjoin(variants{v}, ', '));
+                    end
+                end
+            end
+            popups(lev) = uicontrol('Parent', dlg, 'Style', 'popupmenu', ...
+                                    'String', items, 'Position', [100, 220 - (lev-1)*35, 160, 22]);
+            % Установить текущее значение, если уже назначено
+            if cityDefenders(selectedCity, lev) > 0 && cityDefenders(selectedCity, lev) <= length(variants)
+                set(popups(lev), 'Value', cityDefenders(selectedCity, lev));
+            end
+        end
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Сохранить', ...
+                  'Position', [80, 30, 100, 40], ...
+                  'Callback', @(~,~) saveCityDef());
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Отмена', ...
+                  'Position', [190, 30, 100, 40], ...
+                  'Callback', @(~,~) delete(dlg));
+        function saveCityDef()
+            for lev = 1:3
+                selV = get(popups(lev), 'Value');
+                variants = difficultyDefenders{lev};
+                if ~isempty(variants) && selV <= length(variants)
+                    cityDefenders(selectedCity, lev) = selV;
+                else
+                    cityDefenders(selectedCity, lev) = 0;
+                end
+            end
+            delete(dlg);
+            updateCityList();
+            set(statusBar, 'String', sprintf('Охрана для города #%d назначена', selectedCity));
+        end
+    end
+
+    function deleteCity()
+        if selectedCity < 1 || selectedCity > cityCounter
+            set(statusBar, 'String', 'Сначала выберите город!');
+            return;
+        end
+        % Удаляем графические объекты
+        if ~isempty(cityHandles{selectedCity})
+            for h = cityHandles{selectedCity}'
+                if ishandle(h), delete(h); end
+            end
+        end
+        if ~isempty(cityTextHandles{selectedCity})
+            for t = cityTextHandles{selectedCity}'
+                if ishandle(t), delete(t); end
+            end
+        end
+        % Удаляем из cell массивов
+        cityPoints(selectedCity) = [];
+        cityHandles(selectedCity) = [];
+        cityTextHandles(selectedCity) = [];
+        cityDefenders(selectedCity, :) = [];
+        cityCounter = cityCounter - 1;
+        if selectedCity > cityCounter, selectedCity = max(1, cityCounter); end
+        updateCityList();
+    end
+
+    function generateCityRules()
+        if cityCounter == 0
+            set(statusBar, 'String', 'Нет городов для генерации правил!');
+            return;
+        end
+        % Проверим охрану
+        for i = 1:cityCounter
+            for lev = 1:3
+                if cityDefenders(i, lev) == 0
+                    set(statusBar, 'String', sprintf('Город #%d: не назначена охрана для уровня %s!', i, difficultyLevels{lev}));
+                    return;
+                end
+                if cityDefenders(i, lev) > length(difficultyDefenders{lev})
+                    set(statusBar, 'String', sprintf('Город #%d: вариант охраны для уровня %s отсутствует!', i, difficultyLevels{lev}));
+                    return;
+                end
+            end
+        end
+
+        % 1. Создаём (или проверяем) Diff_*
+        diffGroupNames = {'Diff_Easy', 'Diff_Medium', 'Diff_Hard'};
+        for d = 1:3
+            if ~any(strcmp(mixedGroups, diffGroupNames{d}))
+                mixedGroups{end+1} = diffGroupNames{d};
+                groupBuildings{end+1} = [];
+            end
+        end
+        set(groupListBox, 'String', mixedGroups);
+
+        % 2. Генерация MixedGroup для каждого города и сложности
+        for i = 1:cityCounter
+            pts = cityPoints{i};  % все точки этого города
+            for lev = 1:3
+                variantIdx = cityDefenders(i, lev);
+                defenders = difficultyDefenders{lev}{variantIdx};
+                groupName = sprintf('City%d_%s', i, difficultyLevels{lev});
+                
+                existingIdx = find(strcmp(mixedGroups, groupName), 1);
+                if isempty(existingIdx)
+                    mixedGroups{end+1} = groupName;
+                    groupBuildings{end+1} = [];
+                    existingIdx = length(mixedGroups);
+                end
+                groupBuildings{existingIdx} = [];
+                
+                % Для каждой точки города создаём здание и добавляем в группу
+                for p = 1:size(pts, 1)
+                    buildingInfo = struct();
+                    buildingInfo.buildingType = 'SmallCity';
+                    buildingInfo.buildingName = sprintf('City%d', i);
+                    buildingInfo.defenders = defenders;
+                    
+                    pointCounter = pointCounter + 1;
+                    x = pts(p,1);
+                    y = pts(p,2);
+                    points = [points; x, y, 1];
+                    buildingData{pointCounter} = buildingInfo;
+                    pointToGroup(pointCounter) = 0;
+                    
+                    % Скрытые handles
+                    pointHandles = [pointHandles; plot(ax, x, y, 'o', 'Visible', 'off')];
+                    textHandles = [textHandles; text(ax, x, y, '', 'Visible', 'off')];
+                    
+                    groupBuildings{existingIdx} = [groupBuildings{existingIdx}, pointCounter];
+                end
+            end
+        end
+
+        % 3. Генерация Placement Rules (без изменений)
+        placementRules = {};
+        rule.name = 'Difficulty';
+        rule.type = '3';
+        rule.chance = '100';
+        rule.mixedGroups = {'Diff_Easy', '1'; 'Diff_Medium', '1'; 'Diff_Hard', '1'};
+        rule.dependant = {};
+        rule.exclusive = {};
+        placementRules{end+1} = rule;
+
+        for i = 1:cityCounter
+            for lev = 1:3
+                groupName = sprintf('City%d_%s', i, difficultyLevels{lev});
+                rule.name = sprintf('City%d_%s_Rule', i, difficultyLevels{lev});
+                rule.type = '3';
+                rule.chance = '100';
+                rule.mixedGroups = {groupName, '1'};
+                rule.dependant = {diffGroupNames{lev}};
+                excl = diffGroupNames;
+                excl(lev) = [];
+                rule.exclusive = excl;
+                placementRules{end+1} = rule;
+            end
+        end
+
+        set(groupListBox, 'String', mixedGroups);
+        updateGroupBuildingsList();
+        updateInfoText();
+        set(statusBar, 'String', sprintf('Сгенерированы правила для %d городов', cityCounter));
+    end
+
 end
