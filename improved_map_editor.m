@@ -185,6 +185,16 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     resourceSlotSizes = {};    % для каждого слота – вектор размеров
     resourceSlotPlaceMode = false;
     selectedResourceSlot = 0;
+
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ СЛОТОВ МАЛЫХ ЗДАНИЙ (ВАРИАТИВНОСТЬ) ==========
+    buildingSlots = {};           % cell array точек слотов (аналогично cityPoints)
+    buildingSlotHandles = {};
+    buildingSlotTextHandles = {};
+    buildingSlotCounter = 0;
+    buildingSlotDefenders = {};   % cell array: buildingSlotDefenders{i, lev} = массив индексов вариантов
+    buildingSlotPlaceMode = false;
+    selectedBuildingSlot = 0;
+    availableBuildingTypes = {};  % cell array строк – выбранные типы зданий для ротации
     
     % ========== ПЕРЕМЕННЫЕ ДЛЯ СВЯЗАННЫХ ТОЧЕК ==========
     symmetryGroups = {};  % Массив групп симметрии
@@ -1184,11 +1194,75 @@ resourceInfoText = uicontrol('Parent', tab7, ...
               'BackgroundColor', [0.7, 1, 0.7], ...
               'Callback', @(~,~) generateResourceRules());
 
-    % ---------- ПОДВКЛАДКА 4 (заглушка) ----------
-
+    % ---------- ПОДВКЛАДКА 4: Слоты малых зданий ----------
     subTab4 = uitab('Parent', innerTabGroup, 'Title', 'Слоты');
-    uicontrol('Parent', subTab4, 'Style', 'text', 'String', 'Настройка слотов (будет позже)', ...
-              'FontSize', 11, 'Units', 'pixels', 'Position', [10, 460, 370, 25]);
+    
+    uicontrol('Parent', subTab4, 'Style', 'text', 'String', 'Слоты малых зданий', ...
+              'FontSize', 11, 'FontWeight', 'bold', ...
+              'Units', 'pixels', 'Position', [10, 460, 370, 25]);
+    
+    % Кнопка включения режима размещения слотов
+    slotPlaceBtn = uicontrol('Parent', subTab4, 'Style', 'pushbutton', ...
+                             'String', 'Режим размещения слотов', ...
+                             'FontSize', 10, 'FontWeight', 'bold', ...
+                             'Units', 'pixels', 'Position', [10, 425, 200, 28], ...
+                             'BackgroundColor', [0.7, 0.9, 1], ...
+                             'Callback', @(~,~) toggleSlotPlaceMode());
+    
+    slotPlaceStatus = uicontrol('Parent', subTab4, 'Style', 'text', ...
+                                'String', 'Статус: ВЫКЛ', ...
+                                'FontSize', 10, 'FontWeight', 'bold', ...
+                                'ForegroundColor', [1, 0, 0], ...
+                                'Units', 'pixels', 'Position', [220, 428, 150, 22]);
+    
+    % Список слотов
+    buildingSlotListBox = uicontrol('Parent', subTab4, 'Style', 'listbox', ...
+                                    'String', {'(нет слотов)'}, ...
+                                    'Units', 'pixels', 'Position', [10, 260, 180, 150], ...
+                                    'Value', 1, 'Max', 1, ...
+                                    'Callback', @(~,~) selectBuildingSlotFromList());
+    
+    % Кнопки управления слотами
+    uicontrol('Parent', subTab4, 'Style', 'pushbutton', 'String', 'Назначить охрану', ...
+              'Units', 'pixels', 'Position', [200, 380, 100, 25], ...
+              'Callback', @(~,~) assignSlotDefenders());
+    
+    uicontrol('Parent', subTab4, 'Style', 'pushbutton', 'String', 'Удалить слот', ...
+              'Units', 'pixels', 'Position', [200, 345, 100, 25], ...
+              'BackgroundColor', [1, 0.7, 0.7], ...
+              'Callback', @(~,~) deleteBuildingSlot());
+    
+    slotInfoTextH = uicontrol('Parent', subTab4, 'Style', 'text', 'String', 'Слотов: 0', ...
+              'FontSize', 10, 'HorizontalAlignment', 'left', ...
+              'Units', 'pixels', 'Position', [10, 230, 370, 22]);
+    
+    % --- Выбор типов зданий ---
+    uicontrol('Parent', subTab4, 'Style', 'text', 'String', 'Типы зданий для ротации:', ...
+              'FontSize', 10, 'FontWeight', 'bold', ...
+              'Units', 'pixels', 'Position', [200, 310, 200, 20]);
+    
+    % Список доступных типов (множественный выбор)
+    buildingTypeListBox = uicontrol('Parent', subTab4, 'Style', 'listbox', ...
+                                    'String', buildingTypes(:,1), ...
+                                    'Units', 'pixels', 'Position', [200, 170, 180, 135], ...
+                                    'Max', 2, 'Min', 0, ...
+                                    'Value', []);
+    
+    % Кнопка "Выбрать все" / "Снять все"
+    uicontrol('Parent', subTab4, 'Style', 'pushbutton', 'String', 'Выбрать все', ...
+              'Units', 'pixels', 'Position', [200, 140, 85, 25], ...
+              'Callback', @(~,~) set(buildingTypeListBox, 'Value', 1:length(buildingTypes(:,1))));
+    uicontrol('Parent', subTab4, 'Style', 'pushbutton', 'String', 'Снять все', ...
+              'Units', 'pixels', 'Position', [290, 140, 85, 25], ...
+              'Callback', @(~,~) set(buildingTypeListBox, 'Value', []));
+    
+    % Кнопка генерации правил для слотов
+    uicontrol('Parent', subTab4, 'Style', 'pushbutton', ...
+              'String', 'Сгенерировать правила для слотов', ...
+              'FontSize', 10, 'FontWeight', 'bold', ...
+              'Units', 'pixels', 'Position', [10, 100, 370, 30], ...
+              'BackgroundColor', [0.7, 1, 0.7], ...
+              'Callback', @(~,~) generateSlotRules());
 
     % ========== ВЛОЖЕННЫЕ ФУНКЦИИ ==========
     
@@ -3774,6 +3848,24 @@ end
             end
         end
 
+        % Проверим, есть ли уже правило Difficulty в placementRules
+        hasDiffRule = false;
+        for r = 1:length(placementRules)
+            if strcmp(placementRules{r}.name, 'Difficulty')
+                hasDiffRule = true;
+                break;
+            end
+        end
+        if ~hasDiffRule
+            rule.name = 'Difficulty';
+            rule.type = '3';
+            rule.chance = '100';
+            rule.mixedGroups = {'Diff_Easy', '1'; 'Diff_Medium', '1'; 'Diff_Hard', '1'};
+            rule.dependant = {};
+            rule.exclusive = {};
+            placementRules{end+1} = rule;
+        end
+
         % 1. Создаём (или проверяем) Diff_*
         diffGroupNames = {'Diff_Easy', 'Diff_Medium', 'Diff_Hard'};
         for d = 1:3
@@ -3826,14 +3918,23 @@ end
         end
 
         % 3. Генерация Placement Rules
-        placementRules = {};
-        rule.name = 'Difficulty';
-        rule.type = '3';
-        rule.chance = '100';
-        rule.mixedGroups = {'Diff_Easy', '1'; 'Diff_Medium', '1'; 'Diff_Hard', '1'};
-        rule.dependant = {};
-        rule.exclusive = {};
-        placementRules{end+1} = rule;
+        % Проверяем, есть ли уже правило Difficulty
+        hasDiffRule = false;
+        for r = 1:length(placementRules)
+            if strcmp(placementRules{r}.name, 'Difficulty')
+                hasDiffRule = true;
+                break;
+            end
+        end
+        if ~hasDiffRule
+            rule.name = 'Difficulty';
+            rule.type = '3';
+            rule.chance = '100';
+            rule.mixedGroups = {'Diff_Easy', '1'; 'Diff_Medium', '1'; 'Diff_Hard', '1'};
+            rule.dependant = {};
+            rule.exclusive = {};
+            placementRules{end+1} = rule;
+        end
 
         for i = 1:cityCounter
             for lev = 1:3
@@ -4111,5 +4212,426 @@ end
         set(resourceGroupListBox, 'String', resourceGroups);
         set(statusBar, 'String', sprintf('Сгенерированы правила для %d ресурсных слотов', resourceSlotCounter));
     end
+
+% ========== ФУНКЦИИ УПРАВЛЕНИЯ СЛОТАМИ МАЛЫХ ЗДАНИЙ ==========
+
+    function toggleSlotPlaceMode()
+        buildingSlotPlaceMode = ~buildingSlotPlaceMode;
+        if buildingSlotPlaceMode
+            set(slotPlaceBtn, 'BackgroundColor', [0.5, 0.8, 1]);
+            set(slotPlaceStatus, 'String', 'Статус: ВКЛ', 'ForegroundColor', [0, 0.8, 0]);
+            if placeMode, placeMode = false; set(placeModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]); end
+            if resourceMode, resourceMode = false; set(resourceModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]); end
+            if startPointMode, startPointMode = false; end
+            set(ax, 'ButtonDownFcn', @addBuildingSlotPoint);
+            set(statusBar, 'String', 'Режим размещения слотов малых зданий включен. Кликните на карту.');
+        else
+            set(slotPlaceBtn, 'BackgroundColor', [0.7, 0.9, 1]);
+            set(slotPlaceStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+            set(ax, 'ButtonDownFcn', []);
+            set(statusBar, 'String', 'Режим размещения слотов малых зданий выключен.');
+        end
+    end
+
+    function addBuildingSlotPoint(~, event)
+        if ~buildingSlotPlaceMode, return; end
+        clickX = event.IntersectionPoint(1);
+        clickY = event.IntersectionPoint(2);
+        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128, return; end
+        x = round(clickX); y = round(clickY);
+        x = max(0, min(128, x)); y = max(0, min(128, y));
+        
+        uniquePts = [];
+        uniquePts = addUniqueCoordToList(uniquePts, x, y);
+        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, y); end
+        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, 128-y); end
+        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
+        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-y, 128-x); end
+        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+            uniquePts = addUniqueCoordToList(uniquePts, 128-y, x);
+            uniquePts = addUniqueCoordToList(uniquePts, y, 128-x);
+        end
+        if rotationSymmetryEnabled && playerCount >= 2
+            center = 64; dx = x - center; dy = y - center;
+            angle = 2 * pi / playerCount;
+            for k = 1:(playerCount - 1)
+                rotAngle = k * angle;
+                newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
+                newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
+                newX = round(center + newDx); newY = round(center + newDy);
+                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                    uniquePts = addUniqueCoordToList(uniquePts, newX, newY);
+                end
+            end
+        end
+        
+        % Группировка аналогично городам
+        if any([symXEnabled, symYEnabled, symDiag1Enabled, symDiag2Enabled, rotationSymmetryEnabled])
+            buildingSlotCounter = buildingSlotCounter + 1;
+            buildingSlots{buildingSlotCounter} = uniquePts;
+            buildingSlotHandles{buildingSlotCounter} = [];
+            buildingSlotTextHandles{buildingSlotCounter} = [];
+            for i = 1:size(uniquePts, 1)
+                h = plot(ax, uniquePts(i,1), uniquePts(i,2), '^', ...
+                         'MarkerSize', 10, 'MarkerFaceColor', [1, 0.7, 0.7], ...
+                         'MarkerEdgeColor', 'k', 'LineWidth', 1.5, ...
+                         'Tag', sprintf('bldslot_%d', buildingSlotCounter));
+                buildingSlotHandles{buildingSlotCounter} = [buildingSlotHandles{buildingSlotCounter}; h];
+                t = text(ax, uniquePts(i,1)+3, uniquePts(i,2)+3, sprintf('B%d', buildingSlotCounter), ...
+                         'FontSize', 8, 'FontWeight', 'bold', 'Color', [0.8, 0, 0]);
+                buildingSlotTextHandles{buildingSlotCounter} = [buildingSlotTextHandles{buildingSlotCounter}; t];
+            end
+            buildingSlotDefenders{buildingSlotCounter, 1} = [];
+            buildingSlotDefenders{buildingSlotCounter, 2} = [];
+            buildingSlotDefenders{buildingSlotCounter, 3} = [];
+        else
+            for i = 1:size(uniquePts, 1)
+                buildingSlotCounter = buildingSlotCounter + 1;
+                buildingSlots{buildingSlotCounter} = uniquePts(i,:);
+                h = plot(ax, uniquePts(i,1), uniquePts(i,2), '^', ...
+                         'MarkerSize', 10, 'MarkerFaceColor', [1, 0.7, 0.7], ...
+                         'MarkerEdgeColor', 'k', 'LineWidth', 1.5, ...
+                         'Tag', sprintf('bldslot_%d', buildingSlotCounter));
+                buildingSlotHandles{buildingSlotCounter} = h;
+                t = text(ax, uniquePts(i,1)+3, uniquePts(i,2)+3, sprintf('B%d', buildingSlotCounter), ...
+                         'FontSize', 8, 'FontWeight', 'bold', 'Color', [0.8, 0, 0]);
+                buildingSlotTextHandles{buildingSlotCounter} = t;
+                buildingSlotDefenders{buildingSlotCounter, 1} = [];
+                buildingSlotDefenders{buildingSlotCounter, 2} = [];
+                buildingSlotDefenders{buildingSlotCounter, 3} = [];
+            end
+        end
+        
+        updateBuildingSlotList();
+        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+    end
+
+    function updateBuildingSlotList()
+        if buildingSlotCounter == 0
+            set(buildingSlotListBox, 'String', {'(нет слотов)'});
+            set(slotInfoTextH, 'String', sprintf('Слотов: %d', buildingSlotCounter));
+        else
+            items = cell(buildingSlotCounter, 1);
+            for i = 1:buildingSlotCounter
+                pts = buildingSlots{i};
+                numPts = size(pts, 1);
+                if numPts == 1
+                    coordStr = sprintf('(%d, %d)', pts(1,1), pts(1,2));
+                else
+                    coordStr = sprintf('(%d точек)', numPts);
+                end
+                easyCnt = length(buildingSlotDefenders{i, 1});
+                medCnt  = length(buildingSlotDefenders{i, 2});
+                hardCnt = length(buildingSlotDefenders{i, 3});
+                if easyCnt>0 && medCnt>0 && hardCnt>0
+                    guardStr = sprintf('[E:%d/M:%d/H:%d]', easyCnt, medCnt, hardCnt);
+                elseif easyCnt>0 || medCnt>0 || hardCnt>0
+                    guardStr = sprintf('[частично E:%d/M:%d/H:%d]', easyCnt, medCnt, hardCnt);
+                else
+                    guardStr = '[без охраны]';
+                end
+                items{i} = sprintf('#%d: %s %s', i, coordStr, guardStr);
+            end
+            set(buildingSlotListBox, 'String', items);
+            set(slotInfoTextH, 'String', sprintf('Слотов: %d', buildingSlotCounter));
+            if selectedBuildingSlot > buildingSlotCounter, selectedBuildingSlot = max(1, buildingSlotCounter); end
+        end
+    end
+
+    function selectBuildingSlotFromList()
+        sel = get(buildingSlotListBox, 'Value');
+        if ~isempty(sel) && sel <= buildingSlotCounter
+            selectedBuildingSlot = sel;
+            set(statusBar, 'String', sprintf('Выбран слот #%d', sel));
+        end
+    end
+
+    function assignSlotDefenders()
+        if selectedBuildingSlot < 1 || selectedBuildingSlot > buildingSlotCounter
+            set(statusBar, 'String', 'Сначала выберите слот из списка!');
+            return;
+        end
+        dlg = dialog('Name', sprintf('Охрана слота #%d', selectedBuildingSlot), ...
+                     'Position', [400, 300, 400, 420], 'WindowStyle', 'modal');
+        uicontrol('Parent', dlg, 'Style', 'text', ...
+                  'String', 'Выберите варианты охраны (Ctrl+Click для нескольких):', ...
+                  'FontSize', 10, 'FontWeight', 'bold', ...
+                  'Position', [15, 380, 370, 25]);
+        
+        listboxes = gobjects(1,3);
+        textY = [365, 265, 165];
+        listY = [280, 180, 80];
+        for lev = 1:3
+            uicontrol('Parent', dlg, 'Style', 'text', 'String', difficultyLevels{lev}, ...
+                      'Position', [20, textY(lev), 50, 20]);
+            variants = difficultyDefenders{lev};
+            if isempty(variants)
+                items = {'(нет вариантов)'};
+            else
+                items = cell(1, length(variants));
+                for v = 1:length(variants)
+                    if isempty(variants{v})
+                        items{v} = sprintf('%d: (пусто)', v);
+                    else
+                        items{v} = sprintf('%d: %s', v, strjoin(variants{v}, ', '));
+                    end
+                end
+            end
+            listboxes(lev) = uicontrol('Parent', dlg, 'Style', 'listbox', ...
+                                       'String', items, ...
+                                       'Position', [80, listY(lev), 280, 80], ...
+                                       'Max', 2, 'Min', 0);
+            if ~isempty(buildingSlotDefenders{selectedBuildingSlot, lev})
+                set(listboxes(lev), 'Value', buildingSlotDefenders{selectedBuildingSlot, lev});
+            end
+        end
+        
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Сохранить', ...
+                  'Position', [120, 30, 100, 40], ...
+                  'Callback', @(~,~) saveSlotDef());
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Отмена', ...
+                  'Position', [240, 30, 100, 40], ...
+                  'Callback', @(~,~) delete(dlg));
+        
+        function saveSlotDef()
+            for lev = 1:3
+                sel = get(listboxes(lev), 'Value');
+                if isempty(difficultyDefenders{lev})
+                    buildingSlotDefenders{selectedBuildingSlot, lev} = [];
+                else
+                    valid = sel(sel >= 1 & sel <= length(difficultyDefenders{lev}));
+                    buildingSlotDefenders{selectedBuildingSlot, lev} = valid(:)';
+                end
+            end
+            delete(dlg);
+            updateBuildingSlotList();
+            set(statusBar, 'String', sprintf('Охрана для слота #%d назначена', selectedBuildingSlot));
+        end
+    end
+
+    function deleteBuildingSlot()
+        if selectedBuildingSlot < 1 || selectedBuildingSlot > buildingSlotCounter
+            set(statusBar, 'String', 'Сначала выберите слот!');
+            return;
+        end
+        if ~isempty(buildingSlotHandles{selectedBuildingSlot})
+            for h = buildingSlotHandles{selectedBuildingSlot}'
+                if ishandle(h), delete(h); end
+            end
+        end
+        if ~isempty(buildingSlotTextHandles{selectedBuildingSlot})
+            for t = buildingSlotTextHandles{selectedBuildingSlot}'
+                if ishandle(t), delete(t); end
+            end
+        end
+        buildingSlots(selectedBuildingSlot) = [];
+        buildingSlotHandles(selectedBuildingSlot) = [];
+        buildingSlotTextHandles(selectedBuildingSlot) = [];
+        buildingSlotDefenders(selectedBuildingSlot, :) = [];
+        buildingSlotCounter = buildingSlotCounter - 1;
+        if selectedBuildingSlot > buildingSlotCounter, selectedBuildingSlot = max(1, buildingSlotCounter); end
+        updateBuildingSlotList();
+    end
+
+    function generateSlotRules()
+    % Проверка выбраны ли типы
+    selTypeIndices = get(buildingTypeListBox, 'Value');
+    if isempty(selTypeIndices)
+        set(statusBar, 'String', 'Выберите хотя бы один тип здания!');
+        return;
+    end
+    availableTypes = buildingTypes(selTypeIndices, 1);
+    k = length(availableTypes);
+    if k > 5
+        set(statusBar, 'String', 'Максимум 5 типов зданий для перестановок.');
+        return;
+    end
+    
+    n = buildingSlotCounter;
+    if n == 0
+        set(statusBar, 'String', 'Нет слотов для генерации правил!');
+        return;
+    end
+    % Проверка охраны
+    for i = 1:n
+        for lev = 1:3
+            if isempty(buildingSlotDefenders{i, lev})
+                set(statusBar, 'String', sprintf('Слот #%d: не назначена охрана для уровня %s!', i, difficultyLevels{lev}));
+                return;
+            end
+        end
+    end
+
+    % Создаём/проверяем Diff_*
+    diffGroupNames = {'Diff_Easy', 'Diff_Medium', 'Diff_Hard'};
+    for d = 1:3
+        if ~any(strcmp(mixedGroups, diffGroupNames{d}))
+            mixedGroups{end+1} = diffGroupNames{d};
+            groupBuildings{end+1} = [];
+        end
+    end
+    set(groupListBox, 'String', mixedGroups);
+
+    % Генерация MixedGroup для всех комбинаций (слот, тип, уровень, вариант)
+    for slotIdx = 1:n
+        pts = buildingSlots{slotIdx};
+        for lev = 1:3
+            variantIndices = buildingSlotDefenders{slotIdx, lev};
+            for vIdx = variantIndices
+                defenders = difficultyDefenders{lev}{vIdx};
+                for typeIdx = 1:k
+                    bldType = availableTypes{typeIdx};
+                    groupName = sprintf('Slot%d_%s_%s_V%d', slotIdx, bldType, difficultyLevels{lev}, vIdx);
+                    existingIdx = find(strcmp(mixedGroups, groupName), 1);
+                    if isempty(existingIdx)
+                        mixedGroups{end+1} = groupName;
+                        groupBuildings{end+1} = [];
+                        existingIdx = length(mixedGroups);
+                    end
+                    groupBuildings{existingIdx} = [];
+                    for p = 1:size(pts, 1)
+                        buildingInfo = struct();
+                        buildingInfo.buildingType = bldType;
+                        buildingInfo.buildingName = sprintf('Slot%d_%s', slotIdx, bldType);
+                        buildingInfo.defenders = defenders;
+                        
+                        pointCounter = pointCounter + 1;
+                        x = pts(p,1); y = pts(p,2);
+                        points = [points; x, y, 1];
+                        buildingData{pointCounter} = buildingInfo;
+                        pointToGroup(pointCounter) = 0;
+                        
+                        pointHandles = [pointHandles; plot(ax, x, y, 'o', 'Visible', 'off')];
+                        textHandles = [textHandles; text(ax, x, y, '', 'Visible', 'off')];
+                        
+                        groupBuildings{existingIdx} = [groupBuildings{existingIdx}, pointCounter];
+                    end
+                end
+            end
+        end
+    end
+
+    % Проверяем правило Difficulty
+    hasDiffRule = any(strcmp('Difficulty', cellfun(@(x) x.name, placementRules, 'UniformOutput', false)));
+    if ~hasDiffRule
+        rule = struct('name', 'Difficulty', 'type', '3', 'chance', '100', ...
+            'mixedGroups', {{'Diff_Easy', '1'; 'Diff_Medium', '1'; 'Diff_Hard', '1'}}, ...
+            'dependant', {{}}, 'exclusive', {{}});
+        placementRules{end+1} = rule;
+    end
+
+    % Генерация Placement Rules
+    for lev = 1:3
+        % Разбиваем слоты на полные группы по k
+        numFullGroups = floor(n / k);
+        
+        % Обрабатываем полные группы
+        for groupIdx = 1:numFullGroups
+            groupStart = (groupIdx-1)*k + 1;
+            groupSlots = groupStart : groupStart + k - 1;
+            % Рекурсивно строим цепочку правил
+            addPermutationRules(lev, groupSlots, 1, {}, availableTypes, diffGroupNames);
+        end
+        
+        % Оставшиеся слоты (n не кратно k)
+        remainingStart = numFullGroups * k + 1;
+        for slotIdx = remainingStart : n
+            slotDefs = buildingSlotDefenders{slotIdx, lev};
+            % Собираем MixedGroup для всех типов и вариантов охраны
+            mixedList = {};
+            for typeIdx = 1:k
+                bldType = availableTypes{typeIdx};
+                for vIdx = slotDefs
+                    gName = sprintf('Slot%d_%s_%s_V%d', slotIdx, bldType, difficultyLevels{lev}, vIdx);
+                    mixedList{end+1, 1} = gName;
+                    mixedList{end, 2} = '1';
+                end
+            end
+            rule.name = sprintf('Slot%d_%s_Indep', slotIdx, difficultyLevels{lev});
+            rule.type = '3';
+            rule.chance = '100';
+            rule.mixedGroups = mixedList;
+            rule.dependant = {diffGroupNames{lev}};
+            excl = diffGroupNames;
+            excl(lev) = [];
+            rule.exclusive = excl;
+            placementRules{end+1} = rule;
+        end
+    end
+
+    set(groupListBox, 'String', mixedGroups);
+    updateGroupBuildingsList();
+    updateInfoText();
+    set(statusBar, 'String', sprintf('Сгенерированы правила перестановок для %d слотов (k=%d)', n, k));
+end
+
+function addPermutationRules(lev, slotIndices, depth, prevAssignedTypes, availableTypes, diffGroupNames)
+    currentSlot = slotIndices(depth);
+    k = length(availableTypes);
+    
+    % Разрешённые типы
+    if isempty(prevAssignedTypes)
+        allowedTypes = 1:k;
+    else
+        usedTypes = zeros(1, length(prevAssignedTypes));
+        for p = 1:length(prevAssignedTypes)
+            usedTypes(p) = find(strcmp(availableTypes, prevAssignedTypes{p}));
+        end
+        allowedTypes = setdiff(1:k, usedTypes);
+    end
+    
+    % Собираем MixedGroup для всех разрешённых типов
+    mixedList = {};
+    for t = allowedTypes
+        bldType = availableTypes{t};
+        slotDefs = buildingSlotDefenders{currentSlot, lev};
+        for vIdx = slotDefs
+            gName = sprintf('Slot%d_%s_%s_V%d', currentSlot, bldType, difficultyLevels{lev}, vIdx);
+            mixedList{end+1, 1} = gName;
+            mixedList{end, 2} = '1';
+        end
+    end
+    
+    % Зависимости
+    deps = {diffGroupNames{lev}};
+    for p = 1:length(prevAssignedTypes)
+        prevSlot = slotIndices(p);
+        prevType = prevAssignedTypes{p};
+        prevSlotDefs = buildingSlotDefenders{prevSlot, lev};
+        for pv = 1:length(prevSlotDefs)
+            depGroup = sprintf('Slot%d_%s_%s_V%d', prevSlot, prevType, difficultyLevels{lev}, prevSlotDefs(pv));
+            deps{end+1} = depGroup;
+        end
+    end
+    
+    % Исключения
+    excl = diffGroupNames;
+    excl(lev) = [];
+    
+    % Уникальное имя правила
+    if isempty(prevAssignedTypes)
+        typeChain = '';
+    else
+        typeChain = ['_' strjoin(prevAssignedTypes, '_')];
+    end
+    rule.name = sprintf('Slot%d_Chain_%s%s', currentSlot, difficultyLevels{lev}, typeChain);
+    rule.type = '3';
+    rule.chance = '100';
+    rule.mixedGroups = mixedList;
+    rule.dependant = deps;
+    rule.exclusive = excl;
+    placementRules{end+1} = rule;
+    
+    % Рекурсия для следующего слота
+    if depth < length(slotIndices)
+        for t = allowedTypes
+            newAssigned = [prevAssignedTypes, availableTypes(t)];
+            addPermutationRules(lev, slotIndices, depth+1, newAssigned, availableTypes, diffGroupNames);
+        end
+    end
+end
 
 end
