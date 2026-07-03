@@ -151,6 +151,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     resourceCurrentGroupIndex = 1;  % Индекс активной группы для ресурсов
     resourceGroupData = {};  % Для каждой группы — массив индексов ресурсов
     resourceGroupData{1} = [];  % Инициализируем первую группу
+    resourceGroupNames = {resourceName};  % отображаемое имя залежи для каждой группы ресурсов
     resourcePoints = [];  % Матрица [x, y, size, gatherers, groupIndex]
     resourceHandles = [];
     resourceTextHandles = [];
@@ -172,9 +173,18 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     cityHandles = {};         % cell array: каждый элемент – массив графических handles
     cityTextHandles = {};     % cell array: каждый элемент – массив текстовых handles
     cityCounter = 0;
-    cityDefenders = [];       % матрица cityCounter x 3: индексы вариантов охраны для Easy, Medium, Hard (0 если не назначено)
+    cityDefenders = {};       % cell array: cityDefenders{i, lev} = массив индексов вариантов (пустой если не назначено)
     cityPlaceMode = false;
     selectedCity = 0;
+
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ РЕСУРСНЫХ СЛОТОВ (ВАРИАТИВНОСТЬ) ==========
+    resourceSlotPoints = {};   % cell array точек
+    resourceSlotHandles = {};
+    resourceSlotTextHandles = {};
+    resourceSlotCounter = 0;
+    resourceSlotSizes = {};    % для каждого слота – вектор размеров
+    resourceSlotPlaceMode = false;
+    selectedResourceSlot = 0;
     
     % ========== ПЕРЕМЕННЫЕ ДЛЯ СВЯЗАННЫХ ТОЧЕК ==========
     symmetryGroups = {};  % Массив групп симметрии
@@ -1126,11 +1136,56 @@ resourceInfoText = uicontrol('Parent', tab7, ...
               'BackgroundColor', [0.7, 1, 0.7], ...
               'Callback', @(~,~) generateCityRules());
     
-    % ---------- ПОДВКЛАДКИ 3 и 4 (заглушки) ----------
+    % ---------- ПОДВКЛАДКА 3: Ресурсы (вариативность) ----------
     subTab3 = uitab('Parent', innerTabGroup, 'Title', 'Ресурсы');
-    uicontrol('Parent', subTab3, 'Style', 'text', 'String', 'Настройка ресурсов (будет позже)', ...
-              'FontSize', 11, 'Units', 'pixels', 'Position', [10, 460, 370, 25]);
     
+    uicontrol('Parent', subTab3, 'Style', 'text', 'String', 'Ресурсные слоты (залежи тимония)', ...
+              'FontSize', 11, 'FontWeight', 'bold', ...
+              'Units', 'pixels', 'Position', [10, 460, 370, 25]);
+    
+    resSlotPlaceBtn = uicontrol('Parent', subTab3, 'Style', 'pushbutton', ...
+                                'String', 'Режим размещения слотов', ...
+                                'FontSize', 10, 'FontWeight', 'bold', ...
+                                'Units', 'pixels', 'Position', [10, 425, 200, 30], ...
+                                'BackgroundColor', [0.7, 0.9, 1], ...
+                                'Callback', @(~,~) toggleResSlotPlaceMode());
+    
+    resSlotPlaceStatus = uicontrol('Parent', subTab3, 'Style', 'text', ...
+                                   'String', 'Статус: ВЫКЛ', ...
+                                   'FontSize', 10, 'FontWeight', 'bold', ...
+                                   'ForegroundColor', [1, 0, 0], ...
+                                   'Units', 'pixels', 'Position', [220, 430, 150, 22]);
+    
+    resSlotListBox = uicontrol('Parent', subTab3, 'Style', 'listbox', ...
+                               'String', {'(нет слотов)'}, ...
+                               'Units', 'pixels', 'Position', [10, 280, 250, 140], ...
+                               'Value', 1, 'Max', 1, ...
+                               'Callback', @(~,~) selectResSlotFromList());
+    
+    uicontrol('Parent', subTab3, 'Style', 'pushbutton', 'String', 'Выбрать размеры', ...
+              'Units', 'pixels', 'Position', [270, 400, 110, 25], ...
+              'Callback', @(~,~) assignResSlotSizes());
+    
+    uicontrol('Parent', subTab3, 'Style', 'pushbutton', 'String', 'Удалить слот', ...
+              'Units', 'pixels', 'Position', [270, 370, 110, 25], ...
+              'BackgroundColor', [1, 0.7, 0.7], ...
+              'Callback', @(~,~) deleteResSlot());
+    
+    resSlotInfoText = uicontrol('Parent', subTab3, 'Style', 'text', ...
+                                'String', 'Слотов: 0', ...
+                                'FontSize', 10, ...
+                                'HorizontalAlignment', 'left', ...
+                                'Units', 'pixels', 'Position', [10, 250, 370, 22]);
+    
+    uicontrol('Parent', subTab3, 'Style', 'pushbutton', ...
+              'String', 'Сгенерировать правила для ресурсов', ...
+              'FontSize', 10, 'FontWeight', 'bold', ...
+              'Units', 'pixels', 'Position', [10, 210, 370, 30], ...
+              'BackgroundColor', [0.7, 1, 0.7], ...
+              'Callback', @(~,~) generateResourceRules());
+
+    % ---------- ПОДВКЛАДКА 4 (заглушка) ----------
+
     subTab4 = uitab('Parent', innerTabGroup, 'Title', 'Слоты');
     uicontrol('Parent', subTab4, 'Style', 'text', 'String', 'Настройка слотов (будет позже)', ...
               'FontSize', 11, 'Units', 'pixels', 'Position', [10, 460, 370, 25]);
@@ -1188,6 +1243,7 @@ function createResourceGroup()
         end
         resourceGroups{end+1} = newName;
         resourceGroupData{end+1} = [];
+        resourceGroupNames{end+1} = resourceName;  % используем текущее имя залежи
         set(resourceGroupListBox, 'String', resourceGroups);
         set(resourceGroupListBox, 'Value', length(resourceGroups));
         resourceCurrentGroupIndex = length(resourceGroups);
@@ -1227,6 +1283,7 @@ function deleteResourceGroup()
     
     resourceGroups(idx) = [];
     resourceGroupData(idx) = [];
+    resourceGroupNames(idx) = [];
     
     if resourceCurrentGroupIndex > length(resourceGroups)
         resourceCurrentGroupIndex = length(resourceGroups);
@@ -2908,6 +2965,7 @@ end
             end
             
             groupName = resourceGroups{g};
+            displayName = resourceGroupNames{g};
             xmlContent = [xmlContent, '      <CASTMEMBER type="MixedGroup" name="', groupName, '" cx="-1" cy="-1" starting_location_index="-1">', newline];
             
             for i = 1:length(resIndices)
@@ -2931,12 +2989,12 @@ end
                 
                 resourceData = getResourceData(sizeVal);
                 
-                resourceXML = ['        <LANDSCAPE_ENTRY difficulty_flags="15" type="timonium" name="', resourceName, '">', newline, ...
+                resourceXML = ['        <LANDSCAPE_ENTRY difficulty_flags="15" type="timonium" name="', displayName, '">', newline, ...
                                '          <ROOT disallow_direct_access="1">', newline, ...
                                '            <HEADER encrypted="1" encrypted_ver="1" version="12" filter_flags="-1025"/>', newline, ...
                                '            <BOUNDS left="', num2str(left), '" top="', num2str(top), '" right="', num2str(right), '" bottom="', num2str(bottom), '"/>', newline, ...
                                '            <TIMONIUM_PATCHES>', newline, ...
-                               '              <PATCH name="', resourceName, '" num_gatherers="', num2str(gatherers), '" active="0" on_filename="timonium_', sprintf('%02d', sizeVal), '.xml">', newline, ...
+                               '              <PATCH name="', displayName, '" num_gatherers="', num2str(gatherers), '" active="0" on_filename="timonium_', sprintf('%02d', sizeVal), '.xml">', newline, ...
                                '                <ROOT disallow_direct_access="1">', newline, ...
                                '                  <HEADER encrypted="1" encrypted_ver="1" version="12" filter_flags="1024"/>', newline, ...
                                '                  <BOUNDS left="', num2str(left), '" top="', num2str(top), '" right="', num2str(left + resourceData.patchWidth), '" bottom="', num2str(top + resourceData.patchHeight), '"/>', newline, ...
@@ -3528,7 +3586,9 @@ end
                 cityTextHandles{cityCounter} = [cityTextHandles{cityCounter}; t];
             end
             % Инициализируем охрану (не назначена)
-            cityDefenders(cityCounter, 1:3) = 0;
+            cityDefenders{cityCounter, 1} = [];
+            cityDefenders{cityCounter, 2} = [];
+            cityDefenders{cityCounter, 3} = [];
         else
             % Без симметрии – каждая точка отдельный город
             for i = 1:size(uniquePts, 1)
@@ -3542,7 +3602,9 @@ end
                 t = text(ax, uniquePts(i,1)+3, uniquePts(i,2)+3, sprintf('C%d', cityCounter), ...
                          'FontSize', 8, 'FontWeight', 'bold', 'Color', [0, 0, 0.6]);
                 cityTextHandles{cityCounter} = t;
-                cityDefenders(cityCounter, 1:3) = 0;
+                cityDefenders{cityCounter, 1} = [];
+                cityDefenders{cityCounter, 2} = [];
+                cityDefenders{cityCounter, 3} = [];
             end
         end
         
@@ -3574,15 +3636,18 @@ end
                     coordStr = sprintf('(%d точек)', numPts);
                 end
                 % Проверяем статус охраны
-                if all(cityDefenders(i, :) > 0)
-                    guardStatus = ' [Охрана: Easy/Medium/Hard]';
-                elseif any(cityDefenders(i, :) > 0)
-                    guardStatus = ' [Охрана: частично]';
+                easyCnt = length(cityDefenders{i, 1});
+                medCnt  = length(cityDefenders{i, 2});
+                hardCnt = length(cityDefenders{i, 3});
+                if easyCnt>0 && medCnt>0 && hardCnt>0
+                    guardStatus = sprintf(' [E:%d вар.] [M:%d вар.] [H:%d вар.]', easyCnt, medCnt, hardCnt);
+                elseif easyCnt>0 || medCnt>0 || hardCnt>0
+                    guardStatus = sprintf(' [Охрана: частично (E:%d,M:%d,H:%d)]', easyCnt, medCnt, hardCnt);
                 else
                     guardStatus = ' [Без охраны]';
                 end
-                items{i} = sprintf('#%d: %s%s', i, coordStr, guardStatus);
-            end
+                    items{i} = sprintf('#%d: %s%s', i, coordStr, guardStatus);
+                end
             set(cityListBox, 'String', items);
             set(cityInfoText, 'String', sprintf('Городов: %d', cityCounter));
             if selectedCity > cityCounter, selectedCity = max(1, cityCounter); end
@@ -3603,14 +3668,19 @@ end
             return;
         end
         dlg = dialog('Name', sprintf('Охрана города #%d', selectedCity), ...
-                     'Position', [400, 300, 300, 300], 'WindowStyle', 'modal');
-        uicontrol('Parent', dlg, 'Style', 'text', 'String', 'Выберите варианты охраны:', ...
-                  'FontSize', 10, 'FontWeight', 'bold', 'Position', [15, 250, 270, 25]);
-        popups = gobjects(1,3);
-        labels = {'Easy','Medium','Hard'};
+                     'Position', [400, 300, 400, 420], 'WindowStyle', 'modal');
+        uicontrol('Parent', dlg, 'Style', 'text', ...
+                  'String', 'Выберите варианты охраны (Ctrl+Click для нескольких):', ...
+                  'FontSize', 10, 'FontWeight', 'bold', ...
+                  'Position', [15, 380, 370, 25]);
+        
+        listboxes = gobjects(1,3);
+        % Позиции: y текста и listbox для Easy, Medium, Hard
+        textY = [365, 265, 165];  % для Easy, Medium, Hard
+        listY = [280, 180, 80];   % соответствующие listbox
         for lev = 1:3
-            uicontrol('Parent', dlg, 'Style', 'text', 'String', labels{lev}, ...
-                      'Position', [30, 220 - (lev-1)*35, 60, 20]);
+            uicontrol('Parent', dlg, 'Style', 'text', 'String', difficultyLevels{lev}, ...
+                      'Position', [20, textY(lev), 50, 20]);
             variants = difficultyDefenders{lev};
             if isempty(variants)
                 items = {'(нет вариантов)'};
@@ -3618,38 +3688,43 @@ end
                 items = cell(1, length(variants));
                 for v = 1:length(variants)
                     if isempty(variants{v})
-                        items{v} = sprintf('Вариант %d: (пусто)', v);
+                        items{v} = sprintf('%d: (пусто)', v);
                     else
-                        items{v} = sprintf('Вариант %d: %s', v, strjoin(variants{v}, ', '));
+                        items{v} = sprintf('%d: %s', v, strjoin(variants{v}, ', '));
                     end
                 end
             end
-            popups(lev) = uicontrol('Parent', dlg, 'Style', 'popupmenu', ...
-                                    'String', items, 'Position', [100, 220 - (lev-1)*35, 160, 22]);
-            % Установить текущее значение, если уже назначено
-            if cityDefenders(selectedCity, lev) > 0 && cityDefenders(selectedCity, lev) <= length(variants)
-                set(popups(lev), 'Value', cityDefenders(selectedCity, lev));
+            listboxes(lev) = uicontrol('Parent', dlg, 'Style', 'listbox', ...
+                                       'String', items, ...
+                                       'Position', [80, listY(lev), 280, 80], ...
+                                       'Max', 2, 'Min', 0);
+            % Восстанавливаем выделение, если ранее были выбраны варианты
+            if ~isempty(cityDefenders{selectedCity, lev})
+                set(listboxes(lev), 'Value', cityDefenders{selectedCity, lev});
             end
         end
+        
         uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Сохранить', ...
-                  'Position', [80, 30, 100, 40], ...
+                  'Position', [120, 30, 100, 40], ...
                   'Callback', @(~,~) saveCityDef());
         uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Отмена', ...
-                  'Position', [190, 30, 100, 40], ...
+                  'Position', [240, 30, 100, 40], ...
                   'Callback', @(~,~) delete(dlg));
+        
         function saveCityDef()
             for lev = 1:3
-                selV = get(popups(lev), 'Value');
-                variants = difficultyDefenders{lev};
-                if ~isempty(variants) && selV <= length(variants)
-                    cityDefenders(selectedCity, lev) = selV;
+                sel = get(listboxes(lev), 'Value');
+                if isempty(difficultyDefenders{lev})
+                    cityDefenders{selectedCity, lev} = [];
                 else
-                    cityDefenders(selectedCity, lev) = 0;
+                    valid = sel(sel >= 1 & sel <= length(difficultyDefenders{lev}));
+                    cityDefenders{selectedCity, lev} = valid(:)';
                 end
             end
             delete(dlg);
             updateCityList();
-            set(statusBar, 'String', sprintf('Охрана для города #%d назначена', selectedCity));
+            set(statusBar, 'String', sprintf('Охрана для города #%d назначена (%d вар. Easy, %d вар. Medium, %d вар. Hard)', ...
+                selectedCity, length(cityDefenders{selectedCity,1}), length(cityDefenders{selectedCity,2}), length(cityDefenders{selectedCity,3})));
         end
     end
 
@@ -3684,15 +3759,16 @@ end
             set(statusBar, 'String', 'Нет городов для генерации правил!');
             return;
         end
-        % Проверим охрану
+        % Проверим, что для каждого города и уровня есть хотя бы один вариант
         for i = 1:cityCounter
             for lev = 1:3
-                if cityDefenders(i, lev) == 0
-                    set(statusBar, 'String', sprintf('Город #%d: не назначена охрана для уровня %s!', i, difficultyLevels{lev}));
+                if isempty(cityDefenders{i, lev})
+                    set(statusBar, 'String', sprintf('Город #%d: не выбрано ни одного варианта охраны для уровня %s!', i, difficultyLevels{lev}));
                     return;
                 end
-                if cityDefenders(i, lev) > length(difficultyDefenders{lev})
-                    set(statusBar, 'String', sprintf('Город #%d: вариант охраны для уровня %s отсутствует!', i, difficultyLevels{lev}));
+                % Дополнительно проверим, что индексы не выходят за границы
+                if any(cityDefenders{i, lev} > length(difficultyDefenders{lev}))
+                    set(statusBar, 'String', sprintf('Город #%d: некорректный индекс варианта охраны для уровня %s!', i, difficultyLevels{lev}));
                     return;
                 end
             end
@@ -3708,46 +3784,48 @@ end
         end
         set(groupListBox, 'String', mixedGroups);
 
-        % 2. Генерация MixedGroup для каждого города и сложности
+        % 2. Генерация MixedGroup для каждого города, уровня сложности и каждого варианта охраны
         for i = 1:cityCounter
             pts = cityPoints{i};  % все точки этого города
             for lev = 1:3
-                variantIdx = cityDefenders(i, lev);
-                defenders = difficultyDefenders{lev}{variantIdx};
-                groupName = sprintf('City%d_%s', i, difficultyLevels{lev});
-                
-                existingIdx = find(strcmp(mixedGroups, groupName), 1);
-                if isempty(existingIdx)
-                    mixedGroups{end+1} = groupName;
-                    groupBuildings{end+1} = [];
-                    existingIdx = length(mixedGroups);
-                end
-                groupBuildings{existingIdx} = [];
-                
-                % Для каждой точки города создаём здание и добавляем в группу
-                for p = 1:size(pts, 1)
-                    buildingInfo = struct();
-                    buildingInfo.buildingType = 'SmallCity';
-                    buildingInfo.buildingName = sprintf('City%d', i);
-                    buildingInfo.defenders = defenders;
+                variantIndices = cityDefenders{i, lev};
+                for vIdx = variantIndices
+                    defenders = difficultyDefenders{lev}{vIdx};
+                    groupName = sprintf('City%d_%s_V%d', i, difficultyLevels{lev}, vIdx);
                     
-                    pointCounter = pointCounter + 1;
-                    x = pts(p,1);
-                    y = pts(p,2);
-                    points = [points; x, y, 1];
-                    buildingData{pointCounter} = buildingInfo;
-                    pointToGroup(pointCounter) = 0;
+                    existingIdx = find(strcmp(mixedGroups, groupName), 1);
+                    if isempty(existingIdx)
+                        mixedGroups{end+1} = groupName;
+                        groupBuildings{end+1} = [];
+                        existingIdx = length(mixedGroups);
+                    end
+                    groupBuildings{existingIdx} = [];
                     
-                    % Скрытые handles
-                    pointHandles = [pointHandles; plot(ax, x, y, 'o', 'Visible', 'off')];
-                    textHandles = [textHandles; text(ax, x, y, '', 'Visible', 'off')];
-                    
-                    groupBuildings{existingIdx} = [groupBuildings{existingIdx}, pointCounter];
+                    % Для каждой точки города создаём здание и добавляем в группу
+                    for p = 1:size(pts, 1)
+                        buildingInfo = struct();
+                        buildingInfo.buildingType = 'SmallCity';
+                        buildingInfo.buildingName = sprintf('City%d', i);
+                        buildingInfo.defenders = defenders;
+                        
+                        pointCounter = pointCounter + 1;
+                        x = pts(p,1);
+                        y = pts(p,2);
+                        points = [points; x, y, 1];
+                        buildingData{pointCounter} = buildingInfo;
+                        pointToGroup(pointCounter) = 0;
+                        
+                        % Скрытые handles
+                        pointHandles = [pointHandles; plot(ax, x, y, 'o', 'Visible', 'off')];
+                        textHandles = [textHandles; text(ax, x, y, '', 'Visible', 'off')];
+                        
+                        groupBuildings{existingIdx} = [groupBuildings{existingIdx}, pointCounter];
+                    end
                 end
             end
         end
 
-        % 3. Генерация Placement Rules (без изменений)
+        % 3. Генерация Placement Rules
         placementRules = {};
         rule.name = 'Difficulty';
         rule.type = '3';
@@ -3759,15 +3837,25 @@ end
 
         for i = 1:cityCounter
             for lev = 1:3
-                groupName = sprintf('City%d_%s', i, difficultyLevels{lev});
+                variantIndices = cityDefenders{i, lev};
                 rule.name = sprintf('City%d_%s_Rule', i, difficultyLevels{lev});
                 rule.type = '3';
                 rule.chance = '100';
-                rule.mixedGroups = {groupName, '1'};
+                
+                % Перечисляем все варианты для этого города и уровня
+                mixedGroupList = cell(length(variantIndices), 2);
+                for vi = 1:length(variantIndices)
+                    groupName = sprintf('City%d_%s_V%d', i, difficultyLevels{lev}, variantIndices(vi));
+                    mixedGroupList{vi, 1} = groupName;
+                    mixedGroupList{vi, 2} = '1';   % равный множитель
+                end
+                rule.mixedGroups = mixedGroupList;
+                
                 rule.dependant = {diffGroupNames{lev}};
                 excl = diffGroupNames;
                 excl(lev) = [];
                 rule.exclusive = excl;
+                
                 placementRules{end+1} = rule;
             end
         end
@@ -3775,7 +3863,253 @@ end
         set(groupListBox, 'String', mixedGroups);
         updateGroupBuildingsList();
         updateInfoText();
-        set(statusBar, 'String', sprintf('Сгенерированы правила для %d городов', cityCounter));
+        set(statusBar, 'String', sprintf('Сгенерированы правила для %d городов (с вариантами охраны)', cityCounter));
+    end
+
+% ========== ФУНКЦИИ УПРАВЛЕНИЯ РЕСУРСНЫМИ СЛОТАМИ ==========
+
+    function toggleResSlotPlaceMode()
+        resourceSlotPlaceMode = ~resourceSlotPlaceMode;
+        if resourceSlotPlaceMode
+            set(resSlotPlaceBtn, 'BackgroundColor', [0.5, 0.8, 1]);
+            set(resSlotPlaceStatus, 'String', 'Статус: ВКЛ', 'ForegroundColor', [0, 0.8, 0]);
+            if placeMode, placeMode = false; set(placeModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]); end
+            if resourceMode, resourceMode = false; set(resourceModeStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]); end
+            if startPointMode, startPointMode = false; end
+            set(ax, 'ButtonDownFcn', @addResSlotPoint);
+            set(statusBar, 'String', 'Режим размещения ресурсных слотов включен. Кликните на карту.');
+        else
+            set(resSlotPlaceBtn, 'BackgroundColor', [0.7, 0.9, 1]);
+            set(resSlotPlaceStatus, 'String', 'Статус: ВЫКЛ', 'ForegroundColor', [1, 0, 0]);
+            set(ax, 'ButtonDownFcn', []);
+            set(statusBar, 'String', 'Режим размещения ресурсных слотов выключен.');
+        end
+    end
+
+    function addResSlotPoint(~, event)
+        if ~resourceSlotPlaceMode, return; end
+        clickX = event.IntersectionPoint(1);
+        clickY = event.IntersectionPoint(2);
+        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128, return; end
+        x = round(clickX); y = round(clickY);
+        x = max(0, min(128, x)); y = max(0, min(128, y));
+        
+        uniquePts = [];
+        uniquePts = addUniqueCoordToList(uniquePts, x, y);
+        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, y); end
+        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, 128-y); end
+        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
+        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-y, 128-x); end
+        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+            uniquePts = addUniqueCoordToList(uniquePts, 128-y, x);
+            uniquePts = addUniqueCoordToList(uniquePts, y, 128-x);
+        end
+        if rotationSymmetryEnabled && playerCount >= 2
+            center = 64; dx = x - center; dy = y - center;
+            angle = 2 * pi / playerCount;
+            for k = 1:(playerCount - 1)
+                rotAngle = k * angle;
+                newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
+                newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
+                newX = round(center + newDx); newY = round(center + newDy);
+                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                    uniquePts = addUniqueCoordToList(uniquePts, newX, newY);
+                end
+            end
+        end
+        
+        % Группировка аналогично городам
+        if any([symXEnabled, symYEnabled, symDiag1Enabled, symDiag2Enabled, rotationSymmetryEnabled])
+            resourceSlotCounter = resourceSlotCounter + 1;
+            resourceSlotPoints{resourceSlotCounter} = uniquePts;
+            resourceSlotSizes{resourceSlotCounter} = [];
+            resourceSlotHandles{resourceSlotCounter} = [];
+            resourceSlotTextHandles{resourceSlotCounter} = [];
+            for i = 1:size(uniquePts, 1)
+                h = plot(ax, uniquePts(i,1), uniquePts(i,2), 'd', ...
+                         'MarkerSize', 12, 'MarkerFaceColor', [0.9, 0.9, 0.4], ...
+                         'MarkerEdgeColor', 'k', 'LineWidth', 2, ...
+                         'Tag', sprintf('resslot_%d', resourceSlotCounter));
+                resourceSlotHandles{resourceSlotCounter} = [resourceSlotHandles{resourceSlotCounter}; h];
+                t = text(ax, uniquePts(i,1)+3, uniquePts(i,2)+3, sprintf('RS%d', resourceSlotCounter), ...
+                         'FontSize', 8, 'FontWeight', 'bold', 'Color', [0.6, 0.6, 0]);
+                resourceSlotTextHandles{resourceSlotCounter} = [resourceSlotTextHandles{resourceSlotCounter}; t];
+            end
+        else
+            for i = 1:size(uniquePts, 1)
+                resourceSlotCounter = resourceSlotCounter + 1;
+                resourceSlotPoints{resourceSlotCounter} = uniquePts(i,:);
+                resourceSlotSizes{resourceSlotCounter} = [];
+                h = plot(ax, uniquePts(i,1), uniquePts(i,2), 'd', ...
+                         'MarkerSize', 12, 'MarkerFaceColor', [0.9, 0.9, 0.4], ...
+                         'MarkerEdgeColor', 'k', 'LineWidth', 2, ...
+                         'Tag', sprintf('resslot_%d', resourceSlotCounter));
+                resourceSlotHandles{resourceSlotCounter} = h;
+                t = text(ax, uniquePts(i,1)+3, uniquePts(i,2)+3, sprintf('RS%d', resourceSlotCounter), ...
+                         'FontSize', 8, 'FontWeight', 'bold', 'Color', [0.6, 0.6, 0]);
+                resourceSlotTextHandles{resourceSlotCounter} = t;
+            end
+        end
+        
+        updateResSlotList();
+        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+    end
+
+    function updateResSlotList()
+        if resourceSlotCounter == 0
+            set(resSlotListBox, 'String', {'(нет слотов)'});
+            set(resSlotInfoText, 'String', 'Слотов: 0');
+        else
+            items = cell(resourceSlotCounter, 1);
+            for i = 1:resourceSlotCounter
+                pts = resourceSlotPoints{i};
+                numPts = size(pts, 1);
+                if numPts == 1
+                    coordStr = sprintf('(%d, %d)', pts(1,1), pts(1,2));
+                else
+                    coordStr = sprintf('(%d точек)', numPts);
+                end
+                szStr = '';
+                if ~isempty(resourceSlotSizes{i})
+                    szStr = sprintf(' [размеры: %s]', num2str(resourceSlotSizes{i}));
+                else
+                    szStr = ' [размеры не заданы]';
+                end
+                items{i} = sprintf('#%d: %s%s', i, coordStr, szStr);
+            end
+            set(resSlotListBox, 'String', items);
+            set(resSlotInfoText, 'String', sprintf('Слотов: %d', resourceSlotCounter));
+            if selectedResourceSlot > resourceSlotCounter, selectedResourceSlot = max(1, resourceSlotCounter); end
+        end
+    end
+
+    function selectResSlotFromList()
+        sel = get(resSlotListBox, 'Value');
+        if ~isempty(sel) && sel <= resourceSlotCounter
+            selectedResourceSlot = sel;
+            set(statusBar, 'String', sprintf('Выбран ресурсный слот #%d', sel));
+        end
+    end
+
+    function assignResSlotSizes()
+        if selectedResourceSlot < 1 || selectedResourceSlot > resourceSlotCounter
+            set(statusBar, 'String', 'Сначала выберите слот из списка!');
+            return;
+        end
+        dlg = dialog('Name', sprintf('Размеры залежи для слота #%d', selectedResourceSlot), ...
+                     'Position', [400, 400, 250, 250], 'WindowStyle', 'modal');
+        uicontrol('Parent', dlg, 'Style', 'text', 'String', 'Выберите размеры (Ctrl+Click):', ...
+                  'FontSize', 10, 'Position', [20, 200, 210, 20]);
+        sizesList = {'3','4','5','6','7','8','9','10','11','12'};
+        lb = uicontrol('Parent', dlg, 'Style', 'listbox', ...
+                       'String', sizesList, 'Position', [20, 60, 210, 130], ...
+                       'Max', 2, 'Min', 0);
+        if ~isempty(resourceSlotSizes{selectedResourceSlot})
+            curSizes = resourceSlotSizes{selectedResourceSlot};
+            vals = find(ismember(3:12, curSizes));
+            set(lb, 'Value', vals);
+        end
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Сохранить', ...
+                  'Position', [40, 20, 80, 30], 'Callback', @(~,~) saveSizes());
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', 'String', 'Отмена', ...
+                  'Position', [140, 20, 80, 30], 'Callback', @(~,~) delete(dlg));
+        function saveSizes()
+            sel = get(lb, 'Value');
+            resourceSlotSizes{selectedResourceSlot} = sel + 2;  % 3..12
+            delete(dlg);
+            updateResSlotList();
+            set(statusBar, 'String', sprintf('Размеры для слота #%d заданы: %s', selectedResourceSlot, num2str(resourceSlotSizes{selectedResourceSlot})));
+        end
+    end
+
+    function deleteResSlot()
+        if selectedResourceSlot < 1 || selectedResourceSlot > resourceSlotCounter
+            set(statusBar, 'String', 'Сначала выберите слот!');
+            return;
+        end
+        if ~isempty(resourceSlotHandles{selectedResourceSlot})
+            for h = resourceSlotHandles{selectedResourceSlot}'
+                if ishandle(h), delete(h); end
+            end
+        end
+        if ~isempty(resourceSlotTextHandles{selectedResourceSlot})
+            for t = resourceSlotTextHandles{selectedResourceSlot}'
+                if ishandle(t), delete(t); end
+            end
+        end
+        resourceSlotPoints(selectedResourceSlot) = [];
+        resourceSlotHandles(selectedResourceSlot) = [];
+        resourceSlotTextHandles(selectedResourceSlot) = [];
+        resourceSlotSizes(selectedResourceSlot) = [];
+        resourceSlotCounter = resourceSlotCounter - 1;
+        if selectedResourceSlot > resourceSlotCounter, selectedResourceSlot = max(1, resourceSlotCounter); end
+        updateResSlotList();
+    end
+
+    function generateResourceRules()
+        if resourceSlotCounter == 0
+            set(statusBar, 'String', 'Нет ресурсных слотов для генерации!');
+            return;
+        end
+        for i = 1:resourceSlotCounter
+            if isempty(resourceSlotSizes{i})
+                set(statusBar, 'String', sprintf('Слот #%d: не выбраны размеры залежи!', i));
+                return;
+            end
+        end
+
+        % Создаём отдельную группу ресурсов для каждого слота и размера
+        for i = 1:resourceSlotCounter
+            pts = resourceSlotPoints{i};
+            sizes = resourceSlotSizes{i};
+            for s = sizes
+                groupName = sprintf('ResSlot%d_Size%d', i, s);
+                % Создаём группу ресурсов, если ещё нет
+                existingIdx = find(strcmp(resourceGroups, groupName), 1);
+                if isempty(existingIdx)
+                    resourceGroups{end+1} = groupName;
+                    resourceGroupData{end+1} = [];
+                    resourceGroupNames{end+1} = sprintf('Timonium Slot %d (Size %d)', i, s);
+                    existingIdx = length(resourceGroups);
+                end
+                % Очищаем группу и заполняем точками
+                resourceGroupData{existingIdx} = [];
+                for p = 1:size(pts, 1)
+                    resourceCounter = resourceCounter + 1;
+                    x = pts(p,1); y = pts(p,2);
+                    % Добавляем в resourcePoints: x, y, size, gatherers (=size), groupIndex
+                    resourcePoints = [resourcePoints; x, y, s, s, existingIdx];
+                    % Графические handles (невидимые)
+                    resourceHandles = [resourceHandles; plot(ax, x, y, 'd', 'Visible', 'off')];
+                    resourceTextHandles = [resourceTextHandles; text(ax, x, y, '', 'Visible', 'off')];
+                    resourceGroupData{existingIdx} = [resourceGroupData{existingIdx}, resourceCounter];
+                end
+            end
+        end
+
+        % Генерируем Placement Rules для ресурсов
+        for i = 1:resourceSlotCounter
+            sizes = resourceSlotSizes{i};
+            rule.name = sprintf('ResSlot%d_Rule', i);
+            rule.type = '3';
+            rule.chance = '100';
+            rule.mixedGroups = cell(length(sizes), 2);
+            for si = 1:length(sizes)
+                groupName = sprintf('ResSlot%d_Size%d', i, sizes(si));
+                rule.mixedGroups{si, 1} = groupName;
+                rule.mixedGroups{si, 2} = '1';
+            end
+            rule.dependant = {};
+            rule.exclusive = {};
+            placementRules{end+1} = rule;
+        end
+
+        updateResourceList();
+        set(resourceGroupListBox, 'String', resourceGroups);
+        set(statusBar, 'String', sprintf('Сгенерированы правила для %d ресурсных слотов', resourceSlotCounter));
     end
 
 end
