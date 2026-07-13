@@ -3107,7 +3107,7 @@ end
     
     % ===== СТАРТОВЫЕ ТОЧКИ =====
     if ~isempty(startPoints)
-        xmlContent = [xmlContent, '    <STARTS random="1">', newline];
+        xmlContent = [xmlContent, '    <STARTS random="0">', newline];
         
         for i = 1:size(startPoints, 1)
             x = startPoints(i, 1);
