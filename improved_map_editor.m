@@ -118,6 +118,8 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     
     % Константы
     SCALE_COORD = 768;  % Coord = Wcoord * 192 * 4
+    MAP_SIZE = 128;      % размер карты в координатах редактора
+    MAP_CENTER = MAP_SIZE / 2;  % центр карты (64)
     
     % Переменные для хранения данных
     points = [];
@@ -176,6 +178,9 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     cityDefenders = {};       % cell array: cityDefenders{i, lev} = массив индексов вариантов (пустой если не назначено)
     cityPlaceMode = false;
     selectedCity = 0;
+
+    % ========== ПЕРЕМЕННЫЕ ДЛЯ UNUSED STARTS (НЕИСПОЛЬЗУЕМЫЕ СТАРТЫ) ==========
+    unusedStartDefenders = zeros(1,3);   % индексы выбранных вариантов охраны (Easy, Medium, Hard)
 
     % ========== ПЕРЕМЕННЫЕ ДЛЯ РЕСУРСНЫХ СЛОТОВ (ВАРИАТИВНОСТЬ) ==========
     resourceSlotPoints = {};   % cell array точек
@@ -1263,6 +1268,39 @@ resourceInfoText = uicontrol('Parent', tab7, ...
               'Units', 'pixels', 'Position', [10, 100, 370, 30], ...
               'BackgroundColor', [0.7, 1, 0.7], ...
               'Callback', @(~,~) generateSlotRules());
+
+    % ---------- ПОДВКЛАДКА 5: Unused starts ----------
+    subTab5 = uitab('Parent', innerTabGroup, 'Title', 'Unused starts');
+    
+    uicontrol('Parent', subTab5, 'Style', 'text', 'String', 'Охрана для неиспользуемых стартовых позиций', ...
+              'FontSize', 11, 'FontWeight', 'bold', ...
+              'Units', 'pixels', 'Position', [10, 460, 370, 25]);
+    
+    uicontrol('Parent', subTab5, 'Style', 'text', 'String', 'Выберите вариант охраны для каждого уровня сложности:', ...
+              'FontSize', 10, ...
+              'Units', 'pixels', 'Position', [10, 430, 370, 25]);
+    
+    % Три выпадающих списка с кнопкой "Сохранить"
+    unusedPopups = gobjects(1,3);
+    for lev = 1:3
+        uicontrol('Parent', subTab5, 'Style', 'text', 'String', difficultyLevels{lev}, ...
+                  'Units', 'pixels', 'Position', [20, 400 - (lev-1)*40, 50, 20]);
+        unusedPopups(lev) = uicontrol('Parent', subTab5, 'Style', 'popupmenu', ...
+                                      'String', {'(не выбрано)'}, ...
+                                      'Units', 'pixels', 'Position', [80, 400 - (lev-1)*40, 200, 22], ...
+                                      'Callback', @(~,~) unusedDefenderChanged(lev));
+    end
+    
+    uicontrol('Parent', subTab5, 'Style', 'pushbutton', 'String', 'Сохранить выбор', ...
+              'Units', 'pixels', 'Position', [100, 260, 150, 30], ...
+              'Callback', @(~,~) saveUnusedDefenders());
+    
+    unusedStatusText = uicontrol('Parent', subTab5, 'Style', 'text', 'String', 'Охрана не назначена', ...
+                                  'FontSize', 10, 'HorizontalAlignment', 'left', ...
+                                  'Units', 'pixels', 'Position', [10, 200, 370, 22]);
+    
+    % Инициализация списков вариантов
+    updateUnusedPopups();
 
     % ========== ВЛОЖЕННЫЕ ФУНКЦИИ ==========
     
@@ -3119,11 +3157,36 @@ end
         xmlContent = [xmlContent, '    </STARTS>', newline];
     end
     
-   % ===== PLACEMENT RULES =====
+    % ===== PLACEMENT RULES =====
+    % Всегда добавляем секцию правил, даже если нет пользовательских правил,
+    % потому что обязательные правила реликвий должны присутствовать всегда.
+    xmlContent = [xmlContent, '  <PLACEMENT_RULES run_rules="1">', newline];
+    xmlContent = [xmlContent, '    <OFF_LIMITS/>', newline];
+    
+    % --- Обязательные правила реликвий ---
+    % 6 реликвий с шансом 100%
+    xmlContent = [xmlContent, '    <PLACEMENT_RULE name="Goody Boxes 100x6" type="1" number="6" chance="100" spacing="7" group_spacing="0" pattern="0" players_keep_away="7" players_stay_near="0" center_keep_away="0" center_stay_near="0" edge_keep_away="0" edge_stay_near="0" tribute_index="-1" tribute_string="Not Set" defenders_min="0" defenders_max="0" defender_spawn_rate_override="-1" defender_type="Default" village_type="Default" difficulty_flags="15">', newline];
+    xmlContent = [xmlContent, '      <MIXED_GROUPS/>', newline];
+    xmlContent = [xmlContent, '      <DEPENDANT_ENTRIES/>', newline];
+    xmlContent = [xmlContent, '      <EXCLUSIVE_ENTRIES/>', newline];
+    xmlContent = [xmlContent, '    </PLACEMENT_RULE>', newline];
+    
+    % 1 реликвия с шансом 70%
+    xmlContent = [xmlContent, '    <PLACEMENT_RULE name="Goody Boxes 70x1" type="1" number="1" chance="70" spacing="7" group_spacing="0" pattern="0" players_keep_away="7" players_stay_near="0" center_keep_away="0" center_stay_near="0" edge_keep_away="0" edge_stay_near="0" tribute_index="-1" tribute_string="Not Set" defenders_min="0" defenders_max="0" defender_spawn_rate_override="-1" defender_type="Default" village_type="Default" difficulty_flags="15">', newline];
+    xmlContent = [xmlContent, '      <MIXED_GROUPS/>', newline];
+    xmlContent = [xmlContent, '      <DEPENDANT_ENTRIES/>', newline];
+    xmlContent = [xmlContent, '      <EXCLUSIVE_ENTRIES/>', newline];
+    xmlContent = [xmlContent, '    </PLACEMENT_RULE>', newline];
+    
+    % 1 реликвия с шансом 30%
+    xmlContent = [xmlContent, '    <PLACEMENT_RULE name="Goody Boxes 30x1" type="1" number="1" chance="30" spacing="7" group_spacing="0" pattern="0" players_keep_away="7" players_stay_near="0" center_keep_away="0" center_stay_near="0" edge_keep_away="0" edge_stay_near="0" tribute_index="-1" tribute_string="Not Set" defenders_min="0" defenders_max="0" defender_spawn_rate_override="-1" defender_type="Default" village_type="Default" difficulty_flags="15">', newline];
+    xmlContent = [xmlContent, '      <MIXED_GROUPS/>', newline];
+    xmlContent = [xmlContent, '      <DEPENDANT_ENTRIES/>', newline];
+    xmlContent = [xmlContent, '      <EXCLUSIVE_ENTRIES/>', newline];
+    xmlContent = [xmlContent, '    </PLACEMENT_RULE>', newline];
+    
+    % --- Пользовательские правила (города, слоты, ресурсы) ---
     if ~isempty(placementRules)
-        xmlContent = [xmlContent, '  <PLACEMENT_RULES run_rules="1">', newline];
-        xmlContent = [xmlContent, '    <OFF_LIMITS/>', newline];
-        
         for r = 1:length(placementRules)
             rule = placementRules{r};
             xmlContent = [xmlContent, '    <PLACEMENT_RULE name="', rule.name, '" type="', rule.type, '" number="0" chance="', rule.chance, '" spacing="0" group_spacing="0" pattern="1" players_keep_away="0" players_stay_near="0" center_keep_away="0" center_stay_near="0" edge_keep_away="0" edge_stay_near="0" tribute_index="-1" tribute_string="Not Set" defenders_min="0" defenders_max="0" defender_spawn_rate_override="-1" defender_type="Default" village_type="Default" difficulty_flags="15">', newline];
@@ -3154,9 +3217,9 @@ end
             
             xmlContent = [xmlContent, '    </PLACEMENT_RULE>', newline];
         end
-        
-        xmlContent = [xmlContent, '  </PLACEMENT_RULES>', newline];
     end
+    
+    xmlContent = [xmlContent, '  </PLACEMENT_RULES>', newline];
 
     if isempty(xmlContent)
         xmlContent = '<!-- Ничего не экспортировано -->';
@@ -3439,6 +3502,7 @@ end
     for lev = 1:3
         refreshVariantList(lev);
     end
+    updateUnusedPopups(); 
 
     set(ax, 'ButtonDownFcn', []);
     set(ax, 'UIContextMenu', []);
@@ -3458,6 +3522,7 @@ end
         difficultyDefenders{lev}{newIdx} = {};  % пустой список защитников
         openDefenderEditor(lev, newIdx);
         refreshVariantList(lev);
+        updateUnusedPopups();
     end
 
     function editVariant(lev)
@@ -3467,6 +3532,7 @@ end
         end
         openDefenderEditor(lev, idx);
         refreshVariantList(lev);
+        updateUnusedPopups();
     end
 
     function deleteVariant(lev)
@@ -3479,6 +3545,7 @@ end
             set(variantList(lev), 'Value', max(1, length(difficultyDefenders{lev})));
         end
         refreshVariantList(lev);
+        updateUnusedPopups();
     end
 
     function refreshVariantList(lev)
@@ -3582,6 +3649,7 @@ end
             end
             difficultyDefenders{lev}{variantIdx} = finalList;
             refreshVariantList(lev);
+            updateUnusedPopups();
             delete(dlg);
         end
     end
@@ -4633,5 +4701,128 @@ function addPermutationRules(lev, slotIndices, depth, prevAssignedTypes, availab
         end
     end
 end
+
+% ========== ФУНКЦИИ ДЛЯ UNUSED STARTS ==========
+
+    function updateUnusedPopups()
+        for lev = 1:3
+            variants = difficultyDefenders{lev};
+            if isempty(variants)
+                set(unusedPopups(lev), 'String', {'(нет вариантов)'}, 'Value', 1);
+            else
+                items = cell(1, length(variants)+1);
+                items{1} = '(не выбрано)';
+                for v = 1:length(variants)
+                    if isempty(variants{v})
+                        items{v+1} = sprintf('%d: (пусто)', v);
+                    else
+                        items{v+1} = sprintf('%d: %s', v, strjoin(variants{v}, ', '));
+                    end
+                end
+                set(unusedPopups(lev), 'String', items);
+                if unusedStartDefenders(lev) > 0 && unusedStartDefenders(lev) <= length(variants)
+                    set(unusedPopups(lev), 'Value', unusedStartDefenders(lev)+1);
+                else
+                    set(unusedPopups(lev), 'Value', 1);
+                end
+            end
+        end
+        updateUnusedStatus();
+    end
+
+    function unusedDefenderChanged(lev)
+        % просто обновляем временный выбор, сохранение будет по кнопке
+        % но можно и сразу сохранять (упростим)
+        val = get(unusedPopups(lev), 'Value') - 1; % 0 означает (не выбрано)
+        variants = difficultyDefenders{lev};
+        if val >= 1 && val <= length(variants)
+            unusedStartDefenders(lev) = val;
+        else
+            unusedStartDefenders(lev) = 0;
+        end
+        updateUnusedStatus();
+    end
+
+    function saveUnusedDefenders()
+        updateUnusedStatus();
+        generateUnusedStartGroups();  % <-- создаём/обновляем MixedGroup
+        set(statusBar, 'String', 'Выбор охраны для Unused starts сохранён.');
+    end
+
+    function updateUnusedStatus()
+        parts = {};
+        for lev = 1:3
+            if unusedStartDefenders(lev) > 0
+                parts{end+1} = sprintf('%s: вариант %d', difficultyLevels{lev}, unusedStartDefenders(lev));
+            end
+        end
+        if isempty(parts)
+            set(unusedStatusText, 'String', 'Охрана не назначена');
+        else
+            set(unusedStatusText, 'String', ['Назначено: ' strjoin(parts, ', ')]);
+        end
+    end
+
+    function generateUnusedStartGroups()
+        % Удаляем старые группы Unused_start_*
+        patterns = {'Unused_start_Easy', 'Unused_start_Medium', 'Unused_start_Hard'};
+        for i = 1:length(patterns)
+            idx = find(strcmp(mixedGroups, patterns{i}), 1);
+            if ~isempty(idx)
+                % Удаляем здания из группы (обычно одно)
+                if ~isempty(groupBuildings{idx})
+                    removePointByIndex(groupBuildings{idx}(1));
+                end
+                mixedGroups(idx) = [];
+                groupBuildings(idx) = [];
+            end
+        end
+
+        for lev = 1:3
+            if unusedStartDefenders(lev) > 0
+                defIdx = unusedStartDefenders(lev);
+                defenders = difficultyDefenders{lev}{defIdx};
+                groupName = sprintf('Unused_start_%s', difficultyLevels{lev});
+
+                % Создаём группу
+                mixedGroups{end+1} = groupName;
+                groupBuildings{end+1} = [];
+                groupIdx = length(mixedGroups);
+
+                % Здание SmallCity с координатами (0,0) – игра подставит стартовую позицию
+                buildingInfo = struct();
+                buildingInfo.buildingType = 'SmallCity';
+                buildingInfo.buildingName = 'Деревня0';
+                buildingInfo.defenders = defenders;
+
+                pointCounter = pointCounter + 1;
+                points = [points; MAP_CENTER, MAP_CENTER, 1];
+                buildingData{pointCounter} = buildingInfo;
+                pointToGroup(pointCounter) = 0;
+                pointHandles = [pointHandles; plot(ax, MAP_CENTER, MAP_CENTER, 'o', 'Visible', 'off')];
+                textHandles = [textHandles; text(ax, MAP_CENTER, MAP_CENTER, '', 'Visible', 'off')];
+
+                groupBuildings{groupIdx} = pointCounter;
+
+                % Placement Rule (если ещё не существует)
+                ruleName = sprintf('Unused_starts_%s', difficultyLevels{lev});
+                if ~any(strcmp(ruleName, cellfun(@(x) x.name, placementRules, 'UniformOutput', false)))
+                    rule.name = ruleName;
+                    rule.type = '4';
+                    rule.chance = '100';
+                    rule.mixedGroups = {groupName, '1'};
+                    rule.dependant = {['Diff_' difficultyLevels{lev}]};
+                    excl = {'Diff_Easy', 'Diff_Medium', 'Diff_Hard'};
+                    excl(strcmpi(excl, ['Diff_' difficultyLevels{lev}])) = [];
+                    rule.exclusive = excl;
+                    placementRules{end+1} = rule;
+                end
+            end
+        end
+
+        set(groupListBox, 'String', mixedGroups);
+        updateGroupBuildingsList();
+        updateInfoText();
+    end
 
 end
