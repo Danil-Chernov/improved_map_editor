@@ -77,18 +77,23 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
         'wood', 'Древесина';
         'food', 'Еда'
     };
+
+    % Константы
+    SCALE_COORD = 768;  % Coord = Wcoord * 192 * 4
+    mapSize = 128;     % размер карты в координатах редактора
+    MAP_CENTER = mapSize / 2;  % центр карты (mapSize/2)
     
     % Создаем оси для рисования с инвертированной Y
     ax = axes('Parent', fig, ...
               'Units', 'pixels', ...
               'Position', [50, 60, 550, 540], ...
-              'XLim', [0, 128], ...
-              'YLim', [0, 128], ...
+              'XLim', [0, mapSize], ...
+              'YLim', [0, mapSize], ...
               'XLimMode', 'manual', ...
               'YLimMode', 'manual', ...
               'Box', 'on', ...
-              'XTick', 0:16:128, ...
-              'YTick', 0:16:128, ...
+              'XTick', 0:16:mapSize, ...
+              'YTick', 0:16:mapSize, ...
               'XGrid', 'on', ...
               'YGrid', 'on', ...
               'GridLineStyle', '--', ...
@@ -103,23 +108,25 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     title(ax, 'Кликните на сетку для добавления точки', 'FontSize', 12);
     axis(ax, 'equal');
     hold(ax, 'on');
+
+    % Панель выбора размера карты
+    uicontrol('Parent', fig, 'Style', 'text', 'String', 'Размер карты:', ...
+              'FontSize', 10, 'Units', 'pixels', 'Position', [50, 630, 100, 20]);
+    mapSizeEdit = uicontrol('Parent', fig, 'Style', 'edit', 'String', '128', ...
+                            'FontSize', 10, 'Units', 'pixels', 'Position', [155, 630, 50, 22], ...
+                            'Callback', @(src,~) updateMapSize(str2double(get(src,'String'))));
     
     % Рисуем линии симметрии
-    symLineX = line(ax, [64, 64], [0, 128], 'Color', [0.5, 0.5, 0.5], ...
+    symLineX = line(ax, [mapSize/2, mapSize/2], [0, mapSize], 'Color', [0.5, 0.5, 0.5], ...
                     'LineStyle', '--', 'LineWidth', 1.5, 'Visible', 'off', 'Tag', 'symX');
-    symLineY = line(ax, [0, 128], [64, 64], 'Color', [0.5, 0.5, 0.5], ...
+    symLineY = line(ax, [0, mapSize], [mapSize/2, mapSize/2], 'Color', [0.5, 0.5, 0.5], ...
                     'LineStyle', '--', 'LineWidth', 1.5, 'Visible', 'off', 'Tag', 'symY');
-    symLineDiag1 = line(ax, [0, 128], [0, 128], 'Color', [0.5, 0.5, 0.5], ...
+    symLineDiag1 = line(ax, [0, mapSize], [0, mapSize], 'Color', [0.5, 0.5, 0.5], ...
                         'LineStyle', ':', 'LineWidth', 1.5, 'Visible', 'off', 'Tag', 'symDiag1');
-    symLineDiag2 = line(ax, [0, 128], [128, 0], 'Color', [0.5, 0.5, 0.5], ...
+    symLineDiag2 = line(ax, [0, mapSize], [mapSize, 0], 'Color', [0.5, 0.5, 0.5], ...
                         'LineStyle', ':', 'LineWidth', 1.5, 'Visible', 'off', 'Tag', 'symDiag2');
     
     set(ax, 'ActivePositionProperty', 'position');
-    
-    % Константы
-    SCALE_COORD = 768;  % Coord = Wcoord * 192 * 4
-    MAP_SIZE = 128;      % размер карты в координатах редактора
-    MAP_CENTER = MAP_SIZE / 2;  % центр карты (64)
     
     % Переменные для хранения данных
     points = [];
@@ -280,7 +287,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
               'String', '──────────────────────────────', ...
               'FontSize', 10, ...
               'Units', 'pixels', ...
-              'Position', [15, 415, 380, 15]);
+              'Position', [15, 395, 380, 15]);
     
     % Настройки здания
     uicontrol('Parent', tab1, ...
@@ -289,7 +296,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
               'FontSize', 10, ...
               'FontWeight', 'bold', ...
               'Units', 'pixels', ...
-              'Position', [15, 385, 380, 22]);
+              'Position', [15, 365, 380, 22]); 
     
     % Тип здания
     uicontrol('Parent', tab1, ...
@@ -298,13 +305,13 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
               'FontSize', 9, ...
               'HorizontalAlignment', 'left', ...
               'Units', 'pixels', ...
-              'Position', [15, 355, 70, 18]);
+              'Position', [15, 335, 70, 18]);
     
     buildingPopup = uicontrol('Parent', tab1, ...
                               'Style', 'popupmenu', ...
                               'String', buildingTypesList, ...
                               'Units', 'pixels', ...
-                              'Position', [90, 355, 200, 22], ...
+                              'Position', [90, 335, 200, 22], ...
                               'Callback', @(~,~) selectBuilding());
     
     % Поле для своего типа (появляется при выборе Custom...)
@@ -312,7 +319,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
                                'Style', 'edit', ...
                                'String', '', ...
                                'Units', 'pixels', ...
-                               'Position', [295, 355, 100, 22], ...
+                               'Position', [295, 335, 100, 22], ...
                                'Enable', 'off', ...
                                'Callback', @(~,~) updateCustomType());
     
@@ -326,13 +333,13 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
               'FontSize', 9, ...
               'HorizontalAlignment', 'left', ...
               'Units', 'pixels', ...
-              'Position', [15, 325, 65, 18]);
+              'Position', [15, 305, 65, 18]);
     
     buildingNameEdit = uicontrol('Parent', tab1, ...
                                  'Style', 'edit', ...
                                  'String', 'Village 0', ...
                                  'Units', 'pixels', ...
-                                 'Position', [85, 325, 305, 22], ...
+                                 'Position', [85, 305, 305, 22], ...
                                  'Callback', @(~,~) updateBuildingName());
     
     % Кнопка режима размещения
@@ -342,7 +349,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
               'FontSize', 10, ...
               'FontWeight', 'bold', ...
               'Units', 'pixels', ...
-              'Position', [15, 285, 180, 30], ...
+              'Position', [15, 265, 180, 30], ...
               'BackgroundColor', [0.7, 1, 0.7], ...
               'Callback', @(~,~) togglePlaceMode());
     
@@ -353,7 +360,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
                                'FontWeight', 'bold', ...
                                'ForegroundColor', [1, 0, 0], ...
                                'Units', 'pixels', ...
-                               'Position', [205, 288, 150, 25]);
+                               'Position', [205, 268, 150, 25]);
     
     % Информация
     uicontrol('Parent', tab1, ...
@@ -361,7 +368,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
               'String', '──────────────────────────────', ...
               'FontSize', 10, ...
               'Units', 'pixels', ...
-              'Position', [15, 268, 380, 15]);
+              'Position', [15, 248, 380, 15]);
     
     uicontrol('Parent', tab1, ...
               'Style', 'text', ...
@@ -369,7 +376,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
               'FontSize', 10, ...
               'FontWeight', 'bold', ...
               'Units', 'pixels', ...
-              'Position', [15, 240, 380, 22]);
+              'Position', [15, 220, 380, 22]);
     
     infoText = uicontrol('Parent', tab1, ...
                          'Style', 'text', ...
@@ -377,7 +384,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
                          'FontSize', 9, ...
                          'HorizontalAlignment', 'left', ...
                          'Units', 'pixels', ...
-                         'Position', [25, 155, 370, 80]);
+                         'Position', [25, 135, 370, 80]);
     
     % ========== ВКЛАДКА 2: ЗАЩИТНИКИ ==========
     tab2 = uitab('Parent', tabGroup, 'Title', 'Защитники');
@@ -471,7 +478,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     
     symXCheck = uicontrol('Parent', tab3, ...
                          'Style', 'checkbox', ...
-                         'String', 'По оси X (x → 128-x)', ...
+                         'String', 'По оси X (x → mapSize-x)', ...
                          'FontSize', 10, ...
                          'Units', 'pixels', ...
                          'Value', 0, ...
@@ -480,7 +487,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     
     symYCheck = uicontrol('Parent', tab3, ...
                          'Style', 'checkbox', ...
-                         'String', 'По оси Y (y → 128-y)', ...
+                         'String', 'По оси Y (y → mapSize-y)', ...
                          'FontSize', 10, ...
                          'Units', 'pixels', ...
                          'Value', 0, ...
@@ -498,7 +505,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     
     symDiag2Check = uicontrol('Parent', tab3, ...
                              'Style', 'checkbox', ...
-                             'String', 'По диагонали (x → 128-y)', ...
+                             'String', 'По диагонали (x → mapSize-y)', ...
                              'FontSize', 10, ...
                              'Units', 'pixels', ...
                              'Value', 0, ...
@@ -907,23 +914,23 @@ uicontrol('Parent', tab7, ...
           'String', '──────────────────────────────', ...
           'FontSize', 10, ...
           'Units', 'pixels', ...
-          'Position', [15, 400, 380, 15]);
+          'Position', [15, 390, 380, 15]);  % y=390 вместо 400
 
-% Управление группами ресурсов
+% Управление группами ресурсов (заголовок)
 uicontrol('Parent', tab7, ...
           'Style', 'text', ...
           'String', 'Группы ресурсов:', ...
           'FontSize', 11, ...
           'FontWeight', 'bold', ...
           'Units', 'pixels', ...
-          'Position', [15, 375, 380, 25]);
+          'Position', [15, 365, 380, 25]);  % y=365 вместо 375
 
 % Список групп ресурсов
 resourceGroupListBox = uicontrol('Parent', tab7, ...
                                 'Style', 'listbox', ...
                                 'String', resourceGroups, ...
                                 'Units', 'pixels', ...
-                                'Position', [15, 250, 180, 120], ...
+                                'Position', [15, 240, 180, 110], ...  % y=240, высота 110
                                 'Value', resourceCurrentGroupIndex, ...
                                 'Callback', @(~,~) selectResourceGroup());
 
@@ -933,7 +940,7 @@ uicontrol('Parent', tab7, ...
           'String', '+ Группа', ...
           'FontSize', 9, ...
           'Units', 'pixels', ...
-          'Position', [15, 220, 85, 25], ...
+          'Position', [15, 210, 85, 25], ...  % y=210 вместо 220
           'Callback', @(~,~) createResourceGroup());
 
 % Кнопка удаления группы
@@ -942,23 +949,24 @@ uicontrol('Parent', tab7, ...
           'String', 'Удалить', ...
           'FontSize', 9, ...
           'Units', 'pixels', ...
-          'Position', [110, 220, 85, 25], ...
+          'Position', [110, 210, 85, 25], ...  % y=210
           'BackgroundColor', [1, 0.8, 0.8], ...
           'Callback', @(~,~) deleteResourceGroup());
 
-% Список залежей в группе
+% Залежи в группе (заголовок справа)
 uicontrol('Parent', tab7, ...
           'Style', 'text', ...
           'String', 'Залежи в группе:', ...
           'FontSize', 10, ...
           'Units', 'pixels', ...
-          'Position', [210, 375, 180, 20]);
+          'Position', [210, 365, 180, 20]);  % y=365 вместо 375
 
+% Список залежей в группе
 resourceListBox = uicontrol('Parent', tab7, ...
                            'Style', 'listbox', ...
                            'String', {'(нет залежей)'}, ...
                            'Units', 'pixels', ...
-                           'Position', [210, 250, 180, 120], ...
+                           'Position', [210, 240, 180, 110], ...  % y=240, высота 110
                            'Max', 2);
 
 % Кнопка режима размещения
@@ -968,10 +976,11 @@ uicontrol('Parent', tab7, ...
           'FontSize', 10, ...
           'FontWeight', 'bold', ...
           'Units', 'pixels', ...
-          'Position', [15, 185, 380, 30], ...
+          'Position', [15, 175, 380, 30], ...  % y=175 вместо 185
           'BackgroundColor', [1, 0.8, 0.4], ...
           'Callback', @(~,~) toggleResourceMode());
 
+% Статус режима размещения
 resourceModeStatus = uicontrol('Parent', tab7, ...
                               'Style', 'text', ...
                               'String', 'Статус: ВЫКЛ', ...
@@ -979,7 +988,7 @@ resourceModeStatus = uicontrol('Parent', tab7, ...
                               'FontWeight', 'bold', ...
                               'ForegroundColor', [1, 0, 0], ...
                               'Units', 'pixels', ...
-                              'Position', [205, 148, 150, 25]);
+                              'Position', [205, 208, 150, 25]);  % y=178
 
 % Кнопка удаления ресурса
 uicontrol('Parent', tab7, ...
@@ -987,7 +996,7 @@ uicontrol('Parent', tab7, ...
           'String', 'Удалить выбранный ресурс', ...
           'FontSize', 9, ...
           'Units', 'pixels', ...
-          'Position', [15, 145, 180, 25], ...
+          'Position', [15, 135, 180, 25], ...  % y=135 вместо 145
           'BackgroundColor', [1, 0.8, 0.8], ...
           'Callback', @(~,~) removeResource());
 
@@ -997,7 +1006,7 @@ uicontrol('Parent', tab7, ...
           'String', 'Очистить группу', ...
           'FontSize', 9, ...
           'Units', 'pixels', ...
-          'Position', [205, 145, 190, 25], ...
+          'Position', [205, 135, 190, 25], ...  % y=135
           'BackgroundColor', [1, 0.7, 0.7], ...
           'Callback', @(~,~) clearResourcesInGroup());
 
@@ -1008,7 +1017,7 @@ resourceInfoText = uicontrol('Parent', tab7, ...
                             'FontSize', 10, ...
                             'HorizontalAlignment', 'left', ...
                             'Units', 'pixels', ...
-                            'Position', [15, 115, 380, 25]);
+                            'Position', [15, 105, 380, 25]);  % y=105 вместо 115
     
     % ========== КНОПКИ ДЕЙСТВИЙ ==========
     actionPanel = uipanel('Parent', fig, ...
@@ -1438,31 +1447,31 @@ function addResourcePoint(~, event)
     clickX = event.IntersectionPoint(1);
     clickY = event.IntersectionPoint(2);
     
-    if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128
+    if clickX < 0 || clickX > mapSize || clickY < 0 || clickY > mapSize
         return;
     end
     
     x = round(clickX);
     y = round(clickY);
-    x = max(0, min(128, x));
-    y = max(0, min(128, y));
+    x = max(0, min(mapSize, x));
+    y = max(0, min(mapSize, y));
     
     uniquePoints = [];
     uniquePoints = addUniqueResourceToList(uniquePoints, x, y);
     
     if symXEnabled
-        symX = 128 - x;
+        symX = mapSize - x;
         uniquePoints = addUniqueResourceToList(uniquePoints, symX, y);
     end
     
     if symYEnabled
-        symY = 128 - y;
+        symY = mapSize - y;
         uniquePoints = addUniqueResourceToList(uniquePoints, x, symY);
     end
     
     if symXEnabled && symYEnabled
-        symX = 128 - x;
-        symY = 128 - y;
+        symX = mapSize - x;
+        symY = mapSize - y;
         uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
     end
     
@@ -1471,22 +1480,22 @@ function addResourcePoint(~, event)
     end
     
     if symDiag2Enabled
-        symX = 128 - y;
-        symY = 128 - x;
+        symX = mapSize - y;
+        symY = mapSize - x;
         uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
     end
     
     if symDiag1Enabled && symDiag2Enabled
-        uniquePoints = addUniqueResourceToList(uniquePoints, 128-x, 128-y);
+        uniquePoints = addUniqueResourceToList(uniquePoints, mapSize-x, mapSize-y);
     end
     
     if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-        uniquePoints = addUniqueResourceToList(uniquePoints, 128-y, x);
-        uniquePoints = addUniqueResourceToList(uniquePoints, y, 128-x);
+        uniquePoints = addUniqueResourceToList(uniquePoints, mapSize-y, x);
+        uniquePoints = addUniqueResourceToList(uniquePoints, y, mapSize-x);
     end
     
     if rotationSymmetryEnabled && playerCount >= 2
-        center = 64;
+        center = mapSize/2;
         dx = x - center;
         dy = y - center;
         angle = 2 * pi / playerCount;
@@ -1498,7 +1507,7 @@ function addResourcePoint(~, event)
             newX = round(center + newDx);
             newY = round(center + newDy);
             
-            if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+            if newX >= 0 && newX <= mapSize && newY >= 0 && newY <= mapSize
                 uniquePoints = addUniqueResourceToList(uniquePoints, newX, newY);
             end
         end
@@ -1508,12 +1517,12 @@ function addResourcePoint(~, event)
         addSingleResource(uniquePoints(i, 1), uniquePoints(i, 2));
     end
     
-    set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+    set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
     set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
 end
 
 function uniquePoints = addUniqueResourceToList(uniquePoints, x, y)
-    if x < 0 || x > 128 || y < 0 || y > 128
+    if x < 0 || x > mapSize || y < 0 || y > mapSize
         return;
     end
     
@@ -1821,7 +1830,7 @@ end
         x = round(x);
         y = round(y);
         
-        if x < 0 || x > 128 || y < 0 || y > 128
+        if x < 0 || x > mapSize || y < 0 || y > mapSize
             return;
         end
         
@@ -1939,15 +1948,15 @@ end
         clickX = event.IntersectionPoint(1);
         clickY = event.IntersectionPoint(2);
         
-        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128
+        if clickX < 0 || clickX > mapSize || clickY < 0 || clickY > mapSize
             set(statusBar, 'String', 'Клик за пределами карты!');
             return;
         end
         
         newX = round(clickX);
         newY = round(clickY);
-        newX = max(0, min(128, newX));
-        newY = max(0, min(128, newY));
+        newX = max(0, min(mapSize, newX));
+        newY = max(0, min(mapSize, newY));
         
         groupIndices = getSymmetryGroupIndices(moveTarget);
         
@@ -1960,7 +1969,7 @@ end
         for idx = groupIndices
             newPosX = points(idx, 1) + deltaX;
             newPosY = points(idx, 2) + deltaY;
-            if newPosX < 0 || newPosX > 128 || newPosY < 0 || newPosY > 128
+            if newPosX < 0 || newPosX > mapSize || newPosY < 0 || newPosY > mapSize
                 set(statusBar, 'String', 'Связанные точки выходят за пределы!');
                 return;
             end
@@ -2090,31 +2099,31 @@ end
         clickX = event.IntersectionPoint(1);
         clickY = event.IntersectionPoint(2);
         
-        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128
+        if clickX < 0 || clickX > mapSize || clickY < 0 || clickY > mapSize
             return;
         end
         
         x = round(clickX);
         y = round(clickY);
-        x = max(0, min(128, x));
-        y = max(0, min(128, y));
+        x = max(0, min(mapSize, x));
+        y = max(0, min(mapSize, y));
         
         uniqueStartPoints = [];
         uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, x, y, startGroup);
         
         if symXEnabled
-            symX = 128 - x;
+            symX = mapSize - x;
             uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, symX, y, startGroup);
         end
         
         if symYEnabled
-            symY = 128 - y;
+            symY = mapSize - y;
             uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, x, symY, startGroup);
         end
         
         if symXEnabled && symYEnabled
-            symX = 128 - x;
-            symY = 128 - y;
+            symX = mapSize - x;
+            symY = mapSize - y;
             uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, symX, symY, startGroup);
         end
         
@@ -2123,22 +2132,22 @@ end
         end
         
         if symDiag2Enabled
-            symX = 128 - y;
-            symY = 128 - x;
+            symX = mapSize - y;
+            symY = mapSize - x;
             uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, symX, symY, startGroup);
         end
         
         if symDiag1Enabled && symDiag2Enabled
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, 128-x, 128-y, startGroup);
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, mapSize-x, mapSize-y, startGroup);
         end
         
         if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, 128-y, x, startGroup);
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, y, 128-x, startGroup);
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, mapSize-y, x, startGroup);
+            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, y, mapSize-x, startGroup);
         end
         
         if rotationSymmetryEnabled && playerCount >= 2
-            center = 64;
+            center = mapSize/2;
             dx = x - center;
             dy = y - center;
             angle = 2 * pi / playerCount;
@@ -2150,7 +2159,7 @@ end
                 newX = round(center + newDx);
                 newY = round(center + newDy);
                 
-                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                if newX >= 0 && newX <= mapSize && newY >= 0 && newY <= mapSize
                     uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, newX, newY, startGroup);
                 end
             end
@@ -2166,7 +2175,7 @@ end
     end
     
     function uniquePoints = addUniqueStartPointToList(uniquePoints, x, y, group)
-        if x < 0 || x > 128 || y < 0 || y > 128
+        if x < 0 || x > mapSize || y < 0 || y > mapSize
             return;
         end
         
@@ -2706,14 +2715,14 @@ end
         clickX = event.IntersectionPoint(1);
         clickY = event.IntersectionPoint(2);
         
-        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128
+        if clickX < 0 || clickX > mapSize || clickY < 0 || clickY > mapSize
             return;
         end
         
         x = round(clickX);
         y = round(clickY);
-        x = max(0, min(128, x));
-        y = max(0, min(128, y));
+        x = max(0, min(mapSize, x));
+        y = max(0, min(mapSize, y));
         
         buildingInfo = struct();
         if currentBuildingType <= size(buildingTypes, 1)
@@ -2731,18 +2740,18 @@ end
         uniquePoints = addUniquePointToList(uniquePoints, x, y);
         
         if symXEnabled
-            symX = 128 - x;
+            symX = mapSize - x;
             uniquePoints = addUniquePointToList(uniquePoints, symX, y);
         end
         
         if symYEnabled
-            symY = 128 - y;
+            symY = mapSize - y;
             uniquePoints = addUniquePointToList(uniquePoints, x, symY);
         end
         
         if symXEnabled && symYEnabled
-            symX = 128 - x;
-            symY = 128 - y;
+            symX = mapSize - x;
+            symY = mapSize - y;
             uniquePoints = addUniquePointToList(uniquePoints, symX, symY);
         end
         
@@ -2751,22 +2760,22 @@ end
         end
         
         if symDiag2Enabled
-            symX = 128 - y;
-            symY = 128 - x;
+            symX = mapSize - y;
+            symY = mapSize - x;
             uniquePoints = addUniquePointToList(uniquePoints, symX, symY);
         end
         
         if symDiag1Enabled && symDiag2Enabled
-            uniquePoints = addUniquePointToList(uniquePoints, 128-x, 128-y);
+            uniquePoints = addUniquePointToList(uniquePoints, mapSize-x, mapSize-y);
         end
         
         if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniquePoints = addUniquePointToList(uniquePoints, 128-y, x);
-            uniquePoints = addUniquePointToList(uniquePoints, y, 128-x);
+            uniquePoints = addUniquePointToList(uniquePoints, mapSize-y, x);
+            uniquePoints = addUniquePointToList(uniquePoints, y, mapSize-x);
         end
         
         if rotationSymmetryEnabled && playerCount >= 2
-            center = 64;
+            center = mapSize/2;
             dx = x - center;
             dy = y - center;
             angle = 2 * pi / playerCount;
@@ -2778,7 +2787,7 @@ end
                 newX = round(center + newDx);
                 newY = round(center + newDy);
                 
-                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                if newX >= 0 && newX <= mapSize && newY >= 0 && newY <= mapSize
                     uniquePoints = addUniquePointToList(uniquePoints, newX, newY);
                 end
             end
@@ -2798,12 +2807,12 @@ end
             addSinglePoint(uniquePoints(i, 1), uniquePoints(i, 2), currentColor, buildingInfo);
         end
         
-        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
         set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
     end
     
     function uniquePoints = addUniquePointToList(uniquePoints, x, y)
-        if x < 0 || x > 128 || y < 0 || y > 128
+        if x < 0 || x > mapSize || y < 0 || y > mapSize
             return;
         end
         
@@ -2917,7 +2926,7 @@ end
         startCounter = 0;
         selectedStartPoint = 0;
         
-        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
         set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
         
         updateGroupBuildingsList();
@@ -2945,7 +2954,7 @@ end
         
         lastAddedPoints = [];
         
-        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
         set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
         
         updateGroupBuildingsList();
@@ -3506,7 +3515,7 @@ end
 
     set(ax, 'ButtonDownFcn', []);
     set(ax, 'UIContextMenu', []);
-    set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+    set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
     set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
 
     % ========== ФУНКЦИИ ВАРИАТИВНОСТИ (сложность) ==========
@@ -3678,32 +3687,32 @@ end
         if ~cityPlaceMode, return; end
         clickX = event.IntersectionPoint(1);
         clickY = event.IntersectionPoint(2);
-        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128, return; end
+        if clickX < 0 || clickX > mapSize || clickY < 0 || clickY > mapSize, return; end
         x = round(clickX); y = round(clickY);
-        x = max(0, min(128, x)); y = max(0, min(128, y));
+        x = max(0, min(mapSize, x)); y = max(0, min(mapSize, y));
         
         % Собираем все симметричные точки (как обычно)
         uniquePts = [];
         uniquePts = addUniqueCoordToList(uniquePts, x, y);
-        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, y); end
-        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, 128-y); end
-        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, y); end
+        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, mapSize-y); end
+        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
         if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
-        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-y, 128-x); end
-        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, mapSize-x); end
+        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
         if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniquePts = addUniqueCoordToList(uniquePts, 128-y, x);
-            uniquePts = addUniqueCoordToList(uniquePts, y, 128-x);
+            uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, x);
+            uniquePts = addUniqueCoordToList(uniquePts, y, mapSize-x);
         end
         if rotationSymmetryEnabled && playerCount >= 2
-            center = 64; dx = x - center; dy = y - center;
+            center = mapSize/2; dx = x - center; dy = y - center;
             angle = 2 * pi / playerCount;
             for k = 1:(playerCount - 1)
                 rotAngle = k * angle;
                 newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
                 newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
                 newX = round(center + newDx); newY = round(center + newDy);
-                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                if newX >= 0 && newX <= mapSize && newY >= 0 && newY <= mapSize
                     uniquePts = addUniqueCoordToList(uniquePts, newX, newY);
                 end
             end
@@ -3751,12 +3760,12 @@ end
         end
         
         updateCityList();
-        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
         set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
     end
 
     function u = addUniqueCoordToList(u, xx, yy)
-        if xx < 0 || xx > 128 || yy < 0 || yy > 128, return; end
+        if xx < 0 || xx > mapSize || yy < 0 || yy > mapSize, return; end
         for i = 1:size(u, 1)
             if u(i,1) == xx && u(i,2) == yy, return; end
         end
@@ -4059,31 +4068,31 @@ end
         if ~resourceSlotPlaceMode, return; end
         clickX = event.IntersectionPoint(1);
         clickY = event.IntersectionPoint(2);
-        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128, return; end
+        if clickX < 0 || clickX > mapSize || clickY < 0 || clickY > mapSize, return; end
         x = round(clickX); y = round(clickY);
-        x = max(0, min(128, x)); y = max(0, min(128, y));
+        x = max(0, min(mapSize, x)); y = max(0, min(mapSize, y));
         
         uniquePts = [];
         uniquePts = addUniqueCoordToList(uniquePts, x, y);
-        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, y); end
-        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, 128-y); end
-        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, y); end
+        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, mapSize-y); end
+        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
         if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
-        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-y, 128-x); end
-        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, mapSize-x); end
+        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
         if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniquePts = addUniqueCoordToList(uniquePts, 128-y, x);
-            uniquePts = addUniqueCoordToList(uniquePts, y, 128-x);
+            uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, x);
+            uniquePts = addUniqueCoordToList(uniquePts, y, mapSize-x);
         end
         if rotationSymmetryEnabled && playerCount >= 2
-            center = 64; dx = x - center; dy = y - center;
+            center = mapSize/2; dx = x - center; dy = y - center;
             angle = 2 * pi / playerCount;
             for k = 1:(playerCount - 1)
                 rotAngle = k * angle;
                 newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
                 newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
                 newX = round(center + newDx); newY = round(center + newDy);
-                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                if newX >= 0 && newX <= mapSize && newY >= 0 && newY <= mapSize
                     uniquePts = addUniqueCoordToList(uniquePts, newX, newY);
                 end
             end
@@ -4123,7 +4132,7 @@ end
         end
         
         updateResSlotList();
-        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
         set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
     end
 
@@ -4305,31 +4314,31 @@ end
         if ~buildingSlotPlaceMode, return; end
         clickX = event.IntersectionPoint(1);
         clickY = event.IntersectionPoint(2);
-        if clickX < 0 || clickX > 128 || clickY < 0 || clickY > 128, return; end
+        if clickX < 0 || clickX > mapSize || clickY < 0 || clickY > mapSize, return; end
         x = round(clickX); y = round(clickY);
-        x = max(0, min(128, x)); y = max(0, min(128, y));
+        x = max(0, min(mapSize, x)); y = max(0, min(mapSize, y));
         
         uniquePts = [];
         uniquePts = addUniqueCoordToList(uniquePts, x, y);
-        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, y); end
-        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, 128-y); end
-        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, y); end
+        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, mapSize-y); end
+        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
         if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
-        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-y, 128-x); end
-        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, 128-x, 128-y); end
+        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, mapSize-x); end
+        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
         if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniquePts = addUniqueCoordToList(uniquePts, 128-y, x);
-            uniquePts = addUniqueCoordToList(uniquePts, y, 128-x);
+            uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, x);
+            uniquePts = addUniqueCoordToList(uniquePts, y, mapSize-x);
         end
         if rotationSymmetryEnabled && playerCount >= 2
-            center = 64; dx = x - center; dy = y - center;
+            center = mapSize/2; dx = x - center; dy = y - center;
             angle = 2 * pi / playerCount;
             for k = 1:(playerCount - 1)
                 rotAngle = k * angle;
                 newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
                 newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
                 newX = round(center + newDx); newY = round(center + newDy);
-                if newX >= 0 && newX <= 128 && newY >= 0 && newY <= 128
+                if newX >= 0 && newX <= mapSize && newY >= 0 && newY <= mapSize
                     uniquePts = addUniqueCoordToList(uniquePts, newX, newY);
                 end
             end
@@ -4373,7 +4382,7 @@ end
         end
         
         updateBuildingSlotList();
-        set(ax, 'XLim', [0, 128], 'YLim', [0, 128]);
+        set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
         set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
     end
 
@@ -4823,6 +4832,31 @@ end
         set(groupListBox, 'String', mixedGroups);
         updateGroupBuildingsList();
         updateInfoText();
+    end
+
+    function updateMapSize(newSize)
+        if isnan(newSize) || newSize < 20 || newSize > 128
+            set(mapSizeEdit, 'String', num2str(mapSize));  % возвращаем старое значение
+            set(statusBar, 'String', 'Размер карты должен быть от 20 до 128.');
+            return;
+        end
+        newSize = round(newSize);
+        mapSize = newSize;
+        set(mapSizeEdit, 'String', num2str(mapSize));
+        
+        % Обновить оси
+        set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
+        set(ax, 'XTick', 0:16:mapSize, 'YTick', 0:16:mapSize);
+        
+        % Обновить линии симметрии
+        half = mapSize/2;
+        set(symLineX, 'XData', [half, half], 'YData', [0, mapSize]);
+        set(symLineY, 'XData', [0, mapSize], 'YData', [half, half]);
+        set(symLineDiag1, 'XData', [0, mapSize], 'YData', [0, mapSize]);
+        set(symLineDiag2, 'XData', [0, mapSize], 'YData', [mapSize, 0]);
+        
+        % Очистить все точки, так как старые координаты могут выйти за границы
+        clearAll();
     end
 
 end
