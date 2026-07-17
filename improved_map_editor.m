@@ -55,27 +55,140 @@ buildingTypes = {
 % Добавляем пункт "Custom..." для своего типа
 buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     
-    % Типы защитников
+    % Типы защитников (уникальные, отсортированы)
     defenderTypes = {
-        'Default', 'Обычный';
-        'Berserker', 'Берсерк';
-        'Renegade Musketeer', 'Мушкетер-ренегат';
-        'Scavenger Grunt', 'Мусорщик';
-        'Condottieri Soldier', 'Солдат кондотьер';
-        'Knight', 'Рыцарь';
-        'Archer', 'Лучник';
-        'Mage', 'Маг';
-        'Paladin', 'Паладин';
-        'Assassin', 'Ассасин'
-    };
-    
-    % Типы ресурсов
-    resourceTypes = {
-        'timonium', 'Тимониум';
-        'gold', 'Золото';
-        'stone', 'Камень';
-        'wood', 'Древесина';
-        'food', 'Еда'
+        'Default',                  'Обычный';
+        'Adult Salamander',         'Adult Salamander';
+        'Afreet',                   'Afreet';
+        'Air Cruiser',              'Air Cruiser';
+        'Air Destroyer',            'Air Destroyer';
+        'Armored Beast',            'Armored Beast';
+        'ARMOREDMANTA',             'ARMOREDMANTA';
+        'Barbarian',                'Barbarian';
+        'Berserker high',           'Berserker high';
+        'Berserker Rider',          'Berserker Rider';
+        'Burning Cloud Unit',       'Burning Cloud Unit';
+        'Burrowing Spider',         'Burrowing Spider';
+        'Cave Drake',               'Cave Drake';
+        'Chicken Rider Summoned',   'Chicken Rider Summoned';
+        'Clockwork Foreman',        'Clockwork Foreman';
+        'Clockwork Man',            'Clockwork Man';
+        'Clockwork Miner',          'Clockwork Miner';
+        'Clockwork Sniper',         'Clockwork Sniper';
+        'Clockwork Spider',         'Clockwork Spider';
+        'Condottieri Cannon',       'Condottieri Cannon';
+        'Condottieri Dragoon',      'Condottieri Dragoon';
+        'Condottieri Knight',       'Condottieri Knight';
+        'Condottieri Soldier',      'Condottieri Soldier';
+        'Condottieri Swordsman',    'Condottieri Swordsman';
+        'Cuotl Master Unit',        'Cuotl Master Unit';
+        'Cuotl Master Unit 2',      'Cuotl Master Unit 2';
+        'Dark Walker',              'Dark Walker';
+        'Death Snake',              'Death Snake';
+        'Defender',                 'Defender';
+        'Desert Walker',            'Desert Walker';
+        'Dirigible',                'Dirigible';
+        'Doge Guard MP',            'Doge Guard MP';
+        'Doge Walker MP',           'Doge Walker MP';
+        'DRACULA',                  'DRACULA';
+        'Dune Manta',               'Dune Manta';
+        'Dune Scorpion',            'Dune Scorpion';
+        'Dune Walker',              'Dune Walker';
+        'Elder Giant Glass Spider', 'Elder Giant Glass Spider';
+        'Elder Glass Dragon',       'Elder Glass Dragon';
+        'Elder Salamander',         'Elder Salamander';
+        'Elite Death Snake',        'Elite Death Snake';
+        'Elite Greater Idol',       'Elite Greater Idol';
+        'Elite Quetzal',            'Elite Quetzal';
+        'Elite Storm Disk',         'Elite Storm Disk';
+        'Elite Sun Cannon',         'Elite Sun Cannon';
+        'Elite Sun Jaguar',         'Elite Sun Jaguar';
+        'Fallen Idol',              'Fallen Idol';
+        'Fallen Jaguar',            'Fallen Jaguar';
+        'Fallen Priest',            'Fallen Priest';
+        'Fallen Sentinel',          'Fallen Sentinel';
+        'Fallen Snake',             'Fallen Snake';
+        'Fire Elemental',           'Fire Elemental';
+        'Fire Golem',               'Fire Golem';
+        'Fire Scout',               'Fire Scout';
+        'FRANKENSTEIN',             'FRANKENSTEIN';
+        'Giant Glass Golem',        'Giant Glass Golem';
+        'Giant Glass Spider',       'Giant Glass Spider';
+        'Giant Glass Spider Summoned', 'Giant Glass Spider Summoned';
+        'Glass Cannon',             'Glass Cannon';
+        'Glass Cannon Poison',      'Glass Cannon Poison';
+        'Glass Dragon Start',       'Glass Dragon Start';
+        'Glass Golem Poison',       'Glass Golem Poison';
+        'Glass Golem Start',        'Glass Golem Start';
+        'Glass Heartseeker',        'Glass Heartseeker';
+        'Glass Horror Unit',        'Glass Horror Unit';
+        'Glass Scorpion',           'Glass Scorpion';
+        'Glass Spider',             'Glass Spider';
+        'Greater Idol',             'Greater Idol';
+        'Guardian',                 'Guardian';
+        'Gun Flyer',                'Gun Flyer';
+        'Hardy Miner',              'Hardy Miner';
+        'Heartseeker',              'Heartseeker';
+        'Heretic',                  'Heretic';
+        'Hiding Walker',            'Hiding Walker';
+        'High Priest',              'High Priest';
+        'Holy Ark',                 'Holy Ark';
+        'Imperial Fusilier',        'Imperial Fusilier';
+        'Imperial Grenadier',       'Imperial Grenadier';
+        'Imperial Musketeer',       'Imperial Musketeer';
+        'Juggernaut',               'Juggernaut';
+        'Juvenile Salamander',      'Juvenile Salamander';
+        'King Leviathan',           'King Leviathan';
+        'Kuk',                      'Kuk';
+        'Land Leviathan',           'Land Leviathan';
+        'Lava Spider',              'Lava Spider';
+        'Magic Bottle',             'Magic Bottle';
+        'Magic Whirlwind',          'Magic Whirlwind';
+        'Magic Wind',               'Magic Wind';
+        'Magus Grunt',              'Magus Grunt';
+        'Marid',                    'Marid';
+        'Marid Upgrade',            'Marid Upgrade';
+        'Mega Glass Golem',         'Mega Glass Golem';
+        'Molten Afreet',            'Molten Afreet';
+        'Moon God (CTW)',           'Moon God (CTW)';
+        'Moon Gorilla',             'Moon Gorilla';
+        'MP Zeke 4',                'MP Zeke 4';
+        'Pirata Flyer',             'Pirata Flyer';
+        'Queen Salamander',         'Queen Salamander';
+        'Quetzal',                  'Quetzal';
+        'Renegade Musketeer',       'Renegade Musketeer';
+        'Rocket Launcher',          'Rocket Launcher';
+        'Rukh',                     'Rukh';
+        'Sand Dragon',              'Sand Dragon';
+        'Sand Horror',              'Sand Horror';
+        'Scavenger Flyer',          'Scavenger Flyer';
+        'Scavenger Grunt',          'Scavenger Grunt';
+        'Scavenger Miner',          'Scavenger Miner';
+        'Scavenger Spider',         'Scavenger Spider';
+        'Scorpion Rider',           'Scorpion Rider';
+        'Scout Eye',                'Scout Eye';
+        'Scout Flyer',              'Scout Flyer';
+        'Sentinel',                 'Sentinel';
+        'Siege Elephant',           'Siege Elephant';
+        'Siege Zeppelin',           'Siege Zeppelin';
+        'Spirit',                   'Spirit';
+        'Spiritchief',              'Spiritchief';
+        'Spiritchief2',             'Spiritchief2';
+        'Storm Disk',               'Storm Disk';
+        'Storm Eagle',              'Storm Eagle';
+        'Sun Cannon',               'Sun Cannon';
+        'Sun Jaguar',               'Sun Jaguar';
+        'Terracota Clockwork Man',  'Terracota Clockwork Man';
+        'Thuran, the Sky Inferno',  'Thuran, the Sky Inferno';
+        'Unholy Ark',               'Unholy Ark';
+        'Walker Upgrade',           'Walker Upgrade';
+        'Walker Upgrade 2',         'Walker Upgrade 2';
+        'Whirling Walker',          'Whirling Walker';
+        'Whirling Walker Upgrade',  'Whirling Walker Upgrade';
+        'Whirling Walker Upgrade 2','Whirling Walker Upgrade 2';
+        'Wild Elder Salamander',    'Wild Elder Salamander';
+        'Wild Adult Salamander',    'Wild Adult Salamander';
+        'Wild Juvenile Salamander', 'Wild Juvenile Salamander'
     };
 
     % Константы
@@ -127,6 +240,11 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
                         'LineStyle', ':', 'LineWidth', 1.5, 'Visible', 'off', 'Tag', 'symDiag2');
     
     set(ax, 'ActivePositionProperty', 'position');
+
+    % Вписанный круг (граница карты)
+    theta = linspace(0, 2*pi, 200);
+    mapCircle = plot(ax, mapSize/2 + (mapSize/2)*cos(theta), mapSize/2 + (mapSize/2)*sin(theta), ...
+                     'Color', [0.2, 0.2, 0.8, 0.3], 'LineWidth', 2, 'LineStyle', '-.');
     
     % Переменные для хранения данных
     points = [];
@@ -4854,6 +4972,11 @@ end
         set(symLineY, 'XData', [0, mapSize], 'YData', [half, half]);
         set(symLineDiag1, 'XData', [0, mapSize], 'YData', [0, mapSize]);
         set(symLineDiag2, 'XData', [0, mapSize], 'YData', [mapSize, 0]);
+
+        % Обновить вписанный круг
+        theta = linspace(0, 2*pi, 200);
+        set(mapCircle, 'XData', mapSize/2 + (mapSize/2)*cos(theta), ...
+                       'YData', mapSize/2 + (mapSize/2)*sin(theta));
         
         % Очистить все точки, так как старые координаты могут выйти за границы
         clearAll();
