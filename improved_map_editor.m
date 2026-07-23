@@ -258,6 +258,7 @@ buildingTypesList = [buildingTypes(:,1); 'Custom...'];
     symDiag1Enabled = false;
     symDiag2Enabled = false;
     rotationSymmetryEnabled = false;
+    stepSymmetryEnabled = false;   % пошаговая симметрия (одна копия)
     playerCount = 2;
     
     % Текущие настройки здания
@@ -647,6 +648,15 @@ defenderListBox = uicontrol('Parent', tab2, ...
                              'Value', 0, ...
                              'Position', [25, 320, 220, 25], ...
                              'Callback', @(~,~) toggleSymDiag2());
+
+    stepSymCheck = uicontrol('Parent', tab3, ...
+                             'Style', 'checkbox', ...
+                             'String', 'Пошаговая симметрия (одна копия)', ...
+                             'FontSize', 10, ...
+                             'Units', 'pixels', ...
+                             'Value', 0, ...
+                             'Position', [25, 285, 250, 25], ...
+                             'Callback', @(~,~) toggleStepSymmetry());
     
     % Разделительная линия
     uicontrol('Parent', tab3, ...
@@ -654,7 +664,7 @@ defenderListBox = uicontrol('Parent', tab2, ...
               'String', '──────────────────────────────', ...
               'FontSize', 10, ...
               'Units', 'pixels', ...
-              'Position', [15, 290, 380, 15]);
+              'Position', [15, 270, 380, 15]);
     
     % Вращательная симметрия
     uicontrol('Parent', tab3, ...
@@ -663,7 +673,7 @@ defenderListBox = uicontrol('Parent', tab2, ...
               'FontSize', 11, ...
               'FontWeight', 'bold', ...
               'Units', 'pixels', ...
-              'Position', [15, 260, 380, 25]);
+              'Position', [15, 240, 380, 25]);
     
     rotSymCheck = uicontrol('Parent', tab3, ...
                            'Style', 'checkbox', ...
@@ -671,7 +681,7 @@ defenderListBox = uicontrol('Parent', tab2, ...
                            'FontSize', 10, ...
                            'Units', 'pixels', ...
                            'Value', 0, ...
-                           'Position', [25, 230, 200, 25], ...
+                           'Position', [25, 210, 200, 25], ...
                            'Callback', @(~,~) toggleRotationSymmetry());
     
     uicontrol('Parent', tab3, ...
@@ -679,13 +689,13 @@ defenderListBox = uicontrol('Parent', tab2, ...
               'String', 'Количество игроков:', ...
               'FontSize', 10, ...
               'Units', 'pixels', ...
-              'Position', [25, 195, 130, 20]);
+              'Position', [25, 175, 130, 20]);
     
     playerCountPopup = uicontrol('Parent', tab3, ...
                                 'Style', 'popupmenu', ...
                                 'String', {'2', '3', '4', '5', '6', '7', '8'}, ...
                                 'Units', 'pixels', ...
-                                'Position', [160, 195, 60, 22], ...
+                                'Position', [160, 175, 60, 22], ...
                                 'Value', 1, ...
                                 'Callback', @(~,~) updatePlayerCount());
     
@@ -696,7 +706,7 @@ defenderListBox = uicontrol('Parent', tab2, ...
               'FontSize', 11, ...
               'FontWeight', 'bold', ...
               'Units', 'pixels', ...
-              'Position', [15, 150, 380, 25]);
+              'Position', [15, 130, 380, 25]);
     
     symStatusText = uicontrol('Parent', tab3, ...
                               'Style', 'text', ...
@@ -704,7 +714,7 @@ defenderListBox = uicontrol('Parent', tab2, ...
                               'FontSize', 10, ...
                               'HorizontalAlignment', 'left', ...
                               'Units', 'pixels', ...
-                              'Position', [25, 120, 350, 25], ...
+                              'Position', [25, 100, 350, 25], ...
                               'BackgroundColor', [0.95, 0.95, 0.95]);
     
     % ========== ВКЛАДКА 4: MIXED ГРУППЫ ==========
@@ -1161,25 +1171,44 @@ resourceInfoText = uicontrol('Parent', tab7, ...
                           'Position', [630, 15, 420, 40], ...
                           'BorderType', 'none');
     
-    % Экспорт
+    % Загрузить .map
+    uicontrol('Parent', actionPanel, ...
+              'Style', 'pushbutton', ...
+              'String', 'Загрузить .map', ...
+              'FontSize', 9, ...
+              'Units', 'pixels', ...
+              'Position', [5, 5, 80, 30], ...
+              'BackgroundColor', [0.9, 0.9, 1], ...
+              'Callback', @(~,~) importMapFile());
+    
+    % Сохранить в .map
+    uicontrol('Parent', actionPanel, ...
+              'Style', 'pushbutton', ...
+              'String', 'Сохранить в .map', ...
+              'FontSize', 9, ...
+              'Units', 'pixels', ...
+              'Position', [90, 5, 85, 30], ...
+              'BackgroundColor', [0.7, 1, 0.7], ...
+              'Callback', @(~,~) exportToMapFile());
+    
+    % Экспорт в XML
     uicontrol('Parent', actionPanel, ...
               'Style', 'pushbutton', ...
               'String', 'Экспорт в XML', ...
-              'FontSize', 10, ...
-              'FontWeight', 'bold', ...
+              'FontSize', 9, ...
               'Units', 'pixels', ...
-              'Position', [5, 5, 125, 30], ...
+              'Position', [180, 5, 85, 30], ...
               'BackgroundColor', [0.7, 0.9, 1], ...
               'Callback', @(~,~) exportToXML());
     
-    % Очистка
+    % Очистить все (красная)
     uicontrol('Parent', actionPanel, ...
               'Style', 'pushbutton', ...
               'String', 'Очистить все', ...
-              'FontSize', 10, ...
+              'FontSize', 9, ...
               'FontWeight', 'bold', ...
               'Units', 'pixels', ...
-              'Position', [140, 5, 125, 30], ...
+              'Position', [270, 5, 70, 30], ...
               'BackgroundColor', [1, 0.8, 0.8], ...
               'Callback', @(~,~) clearAll());
     
@@ -1187,10 +1216,9 @@ resourceInfoText = uicontrol('Parent', tab7, ...
     uicontrol('Parent', actionPanel, ...
               'Style', 'pushbutton', ...
               'String', 'Удалить последнюю', ...
-              'FontSize', 10, ...
-              'FontWeight', 'bold', ...
+              'FontSize', 9, ...
               'Units', 'pixels', ...
-              'Position', [275, 5, 125, 30], ...
+              'Position', [345, 5, 70, 30], ...
               'BackgroundColor', [0.9, 0.9, 0.9], ...
               'Callback', @(~,~) undoLast());
     
@@ -1474,6 +1502,7 @@ resourceInfoText = uicontrol('Parent', tab7, ...
                 exportToXML();
             end
         end
+        clearAll();
         delete(fig);
     end
     
@@ -1611,39 +1640,45 @@ function addResourcePoint(~, event)
     uniquePoints = [];
     uniquePoints = addUniqueResourceToList(uniquePoints, x, y);
     
-    if symXEnabled
-        symX = mapSize - x;
-        uniquePoints = addUniqueResourceToList(uniquePoints, symX, y);
-    end
-    
-    if symYEnabled
-        symY = mapSize - y;
-        uniquePoints = addUniqueResourceToList(uniquePoints, x, symY);
-    end
-    
-    if symXEnabled && symYEnabled
-        symX = mapSize - x;
-        symY = mapSize - y;
-        uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
-    end
-    
-    if symDiag1Enabled
-        uniquePoints = addUniqueResourceToList(uniquePoints, y, x);
-    end
-    
-    if symDiag2Enabled
-        symX = mapSize - y;
-        symY = mapSize - x;
-        uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
-    end
-    
-    if symDiag1Enabled && symDiag2Enabled
-        uniquePoints = addUniqueResourceToList(uniquePoints, mapSize-x, mapSize-y);
-    end
-    
-    if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-        uniquePoints = addUniqueResourceToList(uniquePoints, mapSize-y, x);
-        uniquePoints = addUniqueResourceToList(uniquePoints, y, mapSize-x);
+    if stepSymmetryEnabled
+        % Пошаговая симметрия: одна копия как композиция отражений
+        curX = x; curY = y;
+        if symXEnabled, curX = mapSize - curX; end
+        if symYEnabled, curY = mapSize - curY; end
+        if symDiag1Enabled, tmp = curX; curX = curY; curY = tmp; end
+        if symDiag2Enabled, tmp = curX; curX = mapSize - curY; curY = mapSize - tmp; end
+        if ~(curX == x && curY == y)
+            uniquePoints = addUniqueResourceToList(uniquePoints, curX, curY);
+        end
+    else
+        if symXEnabled
+            symX = mapSize - x;
+            uniquePoints = addUniqueResourceToList(uniquePoints, symX, y);
+        end
+        if symYEnabled
+            symY = mapSize - y;
+            uniquePoints = addUniqueResourceToList(uniquePoints, x, symY);
+        end
+        if symXEnabled && symYEnabled
+            symX = mapSize - x;
+            symY = mapSize - y;
+            uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
+        end
+        if symDiag1Enabled
+            uniquePoints = addUniqueResourceToList(uniquePoints, y, x);
+        end
+        if symDiag2Enabled
+            symX = mapSize - y;
+            symY = mapSize - x;
+            uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
+        end
+        if symDiag1Enabled && symDiag2Enabled
+            uniquePoints = addUniqueResourceToList(uniquePoints, mapSize-x, mapSize-y);
+        end
+        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+            uniquePoints = addUniqueResourceToList(uniquePoints, mapSize-y, x);
+            uniquePoints = addUniqueResourceToList(uniquePoints, y, mapSize-x);
+        end
     end
     
     if rotationSymmetryEnabled && playerCount >= 2
@@ -1735,6 +1770,11 @@ function updateResourceGroupDisplay()
                 end
             end
             set(resourceListBox, 'String', strings);
+            curVal = get(resourceListBox, 'Value');
+            nItems = length(get(resourceListBox, 'String'));
+            if isempty(curVal) || any(curVal > nItems)
+                set(resourceListBox, 'Value', max(1, nItems));
+            end
         end
     end
 end
@@ -2197,6 +2237,7 @@ end
     
     function selectStartPoint()
         sel = get(startPointsList, 'Value');
+        if isempty(sel), return; end
         if ~isempty(sel) && sel >= 1 && sel <= size(startPoints, 1)
             selectedStartPoint = sel;
             currentGroup = startPoints(sel, 3);
@@ -2263,39 +2304,39 @@ end
         uniqueStartPoints = [];
         uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, x, y, startGroup);
         
-        if symXEnabled
-            symX = mapSize - x;
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, symX, y, startGroup);
-        end
-        
-        if symYEnabled
-            symY = mapSize - y;
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, x, symY, startGroup);
-        end
-        
-        if symXEnabled && symYEnabled
-            symX = mapSize - x;
-            symY = mapSize - y;
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, symX, symY, startGroup);
-        end
-        
-        if symDiag1Enabled
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, y, x, startGroup);
-        end
-        
-        if symDiag2Enabled
-            symX = mapSize - y;
-            symY = mapSize - x;
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, symX, symY, startGroup);
-        end
-        
-        if symDiag1Enabled && symDiag2Enabled
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, mapSize-x, mapSize-y, startGroup);
-        end
-        
-        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, mapSize-y, x, startGroup);
-            uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, y, mapSize-x, startGroup);
+        if stepSymmetryEnabled
+            % Пошаговая симметрия: одна копия как композиция отражений
+            curX = x; curY = y;
+            if symXEnabled, curX = mapSize - curX; end
+            if symYEnabled, curY = mapSize - curY; end
+            if symDiag1Enabled, tmp = curX; curX = curY; curY = tmp; end
+            if symDiag2Enabled, tmp = curX; curX = mapSize - curY; curY = mapSize - tmp; end
+            if ~(curX == x && curY == y)
+                uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, curX, curY, startGroup);
+            end
+        else
+            if symXEnabled
+                uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, mapSize - x, y, startGroup);
+            end
+            if symYEnabled
+                uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, x, mapSize - y, startGroup);
+            end
+            if symXEnabled && symYEnabled
+                uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, mapSize - x, mapSize - y, startGroup);
+            end
+            if symDiag1Enabled
+                uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, y, x, startGroup);
+            end
+            if symDiag2Enabled
+                uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, mapSize - y, mapSize - x, startGroup);
+            end
+            if symDiag1Enabled && symDiag2Enabled
+                uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, mapSize-x, mapSize-y, startGroup);
+            end
+            if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+                uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, mapSize-y, x, startGroup);
+                uniqueStartPoints = addUniqueStartPointToList(uniqueStartPoints, y, mapSize-x, startGroup);
+            end
         end
         
         if rotationSymmetryEnabled && playerCount >= 2
@@ -2389,6 +2430,10 @@ end
         
         if selectedStartPoint > size(startPoints, 1)
             selectedStartPoint = 0;
+        end
+        curVal = get(startPointsList, 'Value');
+        if isempty(curVal) || any(curVal > size(startPoints,1))
+            set(startPointsList, 'Value', max(1, size(startPoints,1)));
         end
     end
     
@@ -2657,6 +2702,11 @@ end
                     end
                 end
                 set(groupBuildingsList, 'String', strings);
+                curVal = get(groupBuildingsList, 'Value');
+                nItems = length(get(groupBuildingsList, 'String'));
+                if isempty(curVal) || any(curVal > nItems)
+                    set(groupBuildingsList, 'Value', max(1, nItems));
+                end
             end
         end
     end
@@ -2896,39 +2946,56 @@ end
         uniquePoints = [];
         uniquePoints = addUniquePointToList(uniquePoints, x, y);
         
-        if symXEnabled
-            symX = mapSize - x;
-            uniquePoints = addUniquePointToList(uniquePoints, symX, y);
-        end
-        
-        if symYEnabled
-            symY = mapSize - y;
-            uniquePoints = addUniquePointToList(uniquePoints, x, symY);
-        end
-        
-        if symXEnabled && symYEnabled
-            symX = mapSize - x;
-            symY = mapSize - y;
-            uniquePoints = addUniquePointToList(uniquePoints, symX, symY);
-        end
-        
-        if symDiag1Enabled
-            uniquePoints = addUniquePointToList(uniquePoints, y, x);
-        end
-        
-        if symDiag2Enabled
-            symX = mapSize - y;
-            symY = mapSize - x;
-            uniquePoints = addUniquePointToList(uniquePoints, symX, symY);
-        end
-        
-        if symDiag1Enabled && symDiag2Enabled
-            uniquePoints = addUniquePointToList(uniquePoints, mapSize-x, mapSize-y);
-        end
-        
-        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniquePoints = addUniquePointToList(uniquePoints, mapSize-y, x);
-            uniquePoints = addUniquePointToList(uniquePoints, y, mapSize-x);
+        uniquePoints = [];
+        uniquePoints = addUniquePointToList(uniquePoints, x, y);
+        if stepSymmetryEnabled
+            % Пошаговая симметрия: применяем все включённые оси последовательно
+            curX = x; curY = y;
+            if symXEnabled
+                curX = mapSize - curX;
+            end
+            if symYEnabled
+                curY = mapSize - curY;
+            end
+            if symDiag1Enabled
+                tmp = curX;
+                curX = curY;
+                curY = tmp;
+            end
+            if symDiag2Enabled
+                tmp = curX;
+                curX = mapSize - curY;
+                curY = mapSize - tmp;
+            end
+            if ~(curX == x && curY == y)
+                uniquePoints = addUniquePointToList(uniquePoints, curX, curY);
+            end
+        else
+            % Обычное поведение (существующий код без изменений)
+            if symXEnabled
+                symX = mapSize - x;
+                uniquePoints = addUniquePointToList(uniquePoints, symX, y);
+            end
+            if symYEnabled
+                symY = mapSize - y;
+                uniquePoints = addUniquePointToList(uniquePoints, x, symY);
+            end
+            if symXEnabled && symYEnabled
+                uniquePoints = addUniquePointToList(uniquePoints, mapSize - x, mapSize - y);
+            end
+            if symDiag1Enabled
+                uniquePoints = addUniquePointToList(uniquePoints, y, x);
+            end
+            if symDiag2Enabled
+                uniquePoints = addUniquePointToList(uniquePoints, mapSize - y, mapSize - x);
+            end
+            if symDiag1Enabled && symDiag2Enabled
+                uniquePoints = addUniquePointToList(uniquePoints, mapSize - x, mapSize - y);
+            end
+            if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+                uniquePoints = addUniquePointToList(uniquePoints, mapSize - y, x);
+                uniquePoints = addUniquePointToList(uniquePoints, y, mapSize - x);
+            end
         end
         
         if rotationSymmetryEnabled && playerCount >= 2
@@ -3019,81 +3086,143 @@ end
     end
 
     function clearAll()
-        if isempty(points) && isempty(resourcePoints) && isempty(startPoints)
-            set(statusBar, 'String', 'Нет данных для очистки');
-            return;
-        end
-        
-        choice = questdlg('Удалить все данные (здания, ресурсы, стартовые точки)?', 'Подтверждение', ...
-                         'Да', 'Нет', 'Нет');
-        if ~strcmp(choice, 'Да')
-            return;
-        end
-        
-        % Удаляем здания
-        for i = 1:length(pointHandles)
-            if ishandle(pointHandles(i))
-                delete(pointHandles(i));
-            end
-        end
-        for i = 1:length(textHandles)
-            if ishandle(textHandles(i))
-                delete(textHandles(i));
-            end
-        end
-        
-        points = [];
-        buildingData = {};
-        pointHandles = [];
-        textHandles = [];
-        pointCounter = 0;
-        lastAddedPoints = [];
-        symmetryGroups = {};
-        pointToGroup = [];
-        
-        for i = 1:length(groupBuildings)
-            groupBuildings{i} = [];
-        end
-        
-        % Удаляем ресурсы
-        for i = resourceCounter:-1:1
-            removeResourceByIndex(i);
-        end
-        
-        resourcePoints = [];
-        resourceHandles = [];
-        resourceTextHandles = [];
-        resourceCounter = 0;
-        
-        % Удаляем стартовые точки
-        for i = 1:length(startPointHandles)
-            if ishandle(startPointHandles(i))
-                delete(startPointHandles(i));
-            end
-        end
-        for i = 1:length(startTextHandles)
-            if ishandle(startTextHandles(i))
-                delete(startTextHandles(i));
-            end
-        end
-        
-        startPoints = [];
-        startPointHandles = [];
-        startTextHandles = [];
-        startCounter = 0;
-        selectedStartPoint = 0;
-        
-        set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
-        set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
-        
-        updateGroupBuildingsList();
-        updateGroupInfo();
-        updateInfoText();
-        updateAllBuildingsList();
-        updateResourceList();
-        updateStartPointsList();
-        set(statusBar, 'String', 'Все данные удалены');
+    % Удаляем здания (точки)
+    for i = 1:length(pointHandles)
+        if ishandle(pointHandles(i)), delete(pointHandles(i)); end
     end
+    for i = 1:length(textHandles)
+        if ishandle(textHandles(i)), delete(textHandles(i)); end
+    end
+    points = [];
+    buildingData = {};
+    pointHandles = [];
+    textHandles = [];
+    pointCounter = 0;
+    lastAddedPoints = [];
+    symmetryGroups = {};
+    pointToGroup = [];
+
+    % Удаляем ресурсы (залежи)
+    for i = resourceCounter:-1:1
+        removeResourceByIndex(i);
+    end
+
+    % Удаляем стартовые точки
+    for i = 1:length(startPointHandles)
+        if ishandle(startPointHandles(i)), delete(startPointHandles(i)); end
+    end
+    for i = 1:length(startTextHandles)
+        if ishandle(startTextHandles(i)), delete(startTextHandles(i)); end
+    end
+    startPoints = [];
+    startPointHandles = [];
+    startTextHandles = [];
+    startCounter = 0;
+    selectedStartPoint = 0;
+
+    % Удаляем города (вариативность)
+    for i = 1:cityCounter
+        if ~isempty(cityHandles{i})
+            for h = cityHandles{i}'
+                if ishandle(h), delete(h); end
+            end
+        end
+        if ~isempty(cityTextHandles{i})
+            for t = cityTextHandles{i}'
+                if ishandle(t), delete(t); end
+            end
+        end
+    end
+    cityPoints = {};
+    cityHandles = {};
+    cityTextHandles = {};
+    cityDefenders = {};
+    cityCounter = 0;
+    selectedCity = 0;
+    cityPlaceMode = false;
+
+    % Удаляем слоты малых зданий
+    for i = 1:buildingSlotCounter
+        if ~isempty(buildingSlotHandles{i})
+            for h = buildingSlotHandles{i}'
+                if ishandle(h), delete(h); end
+            end
+        end
+        if ~isempty(buildingSlotTextHandles{i})
+            for t = buildingSlotTextHandles{i}'
+                if ishandle(t), delete(t); end
+            end
+        end
+    end
+    buildingSlots = {};
+    buildingSlotHandles = {};
+    buildingSlotTextHandles = {};
+    buildingSlotDefenders = {};
+    buildingSlotCounter = 0;
+    selectedBuildingSlot = 0;
+    buildingSlotPlaceMode = false;
+    availableBuildingTypes = {};
+    customBuildingTypes = {};
+
+    % Удаляем ресурсные слоты
+    for i = 1:resourceSlotCounter
+        if ~isempty(resourceSlotHandles{i})
+            for h = resourceSlotHandles{i}'
+                if ishandle(h), delete(h); end
+            end
+        end
+        if ~isempty(resourceSlotTextHandles{i})
+            for t = resourceSlotTextHandles{i}'
+                if ishandle(t), delete(t); end
+            end
+        end
+    end
+    resourceSlotPoints = {};
+    resourceSlotHandles = {};
+    resourceSlotTextHandles = {};
+    resourceSlotSizes = {};
+    resourceSlotCounter = 0;
+    selectedResourceSlot = 0;
+    resourceSlotPlaceMode = false;
+
+    % Очищаем Placement Rules
+    placementRules = {};
+
+    % Сбрасываем mixedGroups и groupBuildings (оставляем одну пустую группу по умолчанию)
+    mixedGroups = {};
+    groupBuildings = {};
+    mixedGroups{1} = 'Mix_group_unique_name';
+    groupBuildings{1} = [];
+    currentGroupIndex = 1;
+    updateGroupBuildingsList();
+    updateInfoText();
+    set(groupListBox, 'String', mixedGroups);
+    set(groupListBox, 'Value', 1);
+
+    % Сбрасываем параметры охраны и сложности
+    difficultyDefenders = cell(1,3);
+    for i = 1:3
+        difficultyDefenders{i} = {};
+    end
+    for lev = 1:3
+        refreshVariantList(lev);
+    end
+    updateUnusedPopups();
+
+    unusedStartDefenders = zeros(1,3);
+    updateUnusedStatus();
+
+    % Обновляем интерфейс
+    set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
+    set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+    updateGroupBuildingsList();
+    updateGroupInfo();
+    updateInfoText();
+    updateAllBuildingsList();
+    updateResourceList();
+    updateStartPointsList();
+    set(statusBar, 'String', 'Все данные удалены');
+end
 
     function undoLast()
         if isempty(points) || isempty(lastAddedPoints)
@@ -3143,6 +3272,210 @@ end
         set(statusBar, 'String', sprintf('Экспортировано %d точек в %s', pointCounter, filename));
         msgbox(sprintf('Успешно экспортировано %d точек в файл:\n%s', pointCounter, fullpath), 'Экспорт завершен');
     end
+
+    function importMapFile()
+        [filename, pathname] = uigetfile('*.map', 'Выберите файл карты');
+        if isequal(filename, 0)
+            return;
+        end
+        fullpath = fullfile(pathname, filename);
+        try
+            txt = fileread(fullpath);
+        catch
+            set(statusBar, 'String', 'Ошибка чтения файла.');
+            return;
+        end
+        
+        % Извлечь map_xs (размер карты)
+        xs = regexp(txt, 'map_xs="(\d+)"', 'tokens');
+        if ~isempty(xs)
+            newSize = str2double(xs{1}{1});
+            if newSize >= 20 && newSize <= 128
+                mapSize = newSize;
+                MAP_CENTER = mapSize/2;
+                set(mapSizeEdit, 'String', num2str(mapSize));
+                % Обновить оси и линии симметрии
+                set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
+                set(ax, 'XTick', 0:16:mapSize, 'YTick', 0:16:mapSize);
+                set(symLineX, 'XData', [mapSize/2, mapSize/2], 'YData', [0, mapSize]);
+                set(symLineY, 'XData', [0, mapSize], 'YData', [mapSize/2, mapSize/2]);
+                set(symLineDiag1, 'XData', [0, mapSize], 'YData', [0, mapSize]);
+                set(symLineDiag2, 'XData', [0, mapSize], 'YData', [mapSize, 0]);
+                % Обновить круг
+                theta = linspace(0, 2*pi, 200);
+                set(mapCircle, 'XData', mapSize/2 + (mapSize/2)*cos(theta), ...
+                               'YData', mapSize/2 + (mapSize/2)*sin(theta));
+                set(statusBar, 'String', sprintf('Размер карты установлен: %d', mapSize));
+            end
+        end
+        
+        % TODO: здесь можно будет парсить существующие MixedGroup и Placement Rules
+        % чтобы автоматически подгрузить их в интерфейс (будет реализовано позже)
+        
+        set(statusBar, 'String', sprintf('Файл %s загружен. Размер карты: %d', filename, mapSize));
+    end
+
+    function exportToMapFile()
+    % 1. Спрашиваем режим сохранения правил
+    saveMode = chooseRuleSaveMode();
+    if isempty(saveMode) || strcmp(saveMode, 'cancel')
+        set(statusBar, 'String', 'Сохранение отменено');
+        return;
+    end
+
+    % 2. Диалог сохранения файла
+    [filename, pathname] = uiputfile('*.map', 'Сохранить как .map');
+    if isequal(filename, 0)
+        set(statusBar, 'String', 'Сохранение отменено');
+        return;
+    end
+    fullpath = fullfile(pathname, filename);
+
+    if ~exist(fullpath, 'file')
+        set(statusBar, 'String', 'Ошибка: сначала загрузите .map файл!');
+        return;
+    end
+    txt = fileread(fullpath);
+
+    % Генерируем блоки
+    xmlMixed = generateMixedGroupsXML();
+    xmlRulesBlock = ['  <PLACEMENT_RULES run_rules="1">' newline ...
+                     '    <OFF_LIMITS/>' newline ...
+                     generatePlacementRulesXML() ...
+                     '  </PLACEMENT_RULES>'];
+    xmlStartsBlock = generateStartsXML();
+
+    % --- 1. Замена / дополнение Placement Rules ---
+    fcoordsEnd = strfind(txt, '</FCOORDS_SEEN_BY_LEADER>');
+    if isempty(fcoordsEnd)
+        set(statusBar, 'String', 'Ошибка: не найден FCOORDS');
+        return;
+    end
+    afterFcoords = txt(fcoordsEnd(1)+length('</FCOORDS_SEEN_BY_LEADER>'):end);
+    rulesStartRel = strfind(afterFcoords, '<PLACEMENT_RULES');
+    if isempty(rulesStartRel)
+        set(statusBar, 'String', 'Ошибка: не найден Placement Rules');
+        return;
+    end
+    rulesStartAbs = fcoordsEnd(1) + length('</FCOORDS_SEEN_BY_LEADER>') + rulesStartRel(1) - 1;
+
+    rest = txt(rulesStartAbs:end);
+    rulesEndRel = strfind(rest, '</PLACEMENT_RULES>');
+    if isempty(rulesEndRel)
+        set(statusBar, 'String', 'Ошибка: не найден закрывающий Placement Rules');
+        return;
+    end
+    rulesEndAbs = rulesStartAbs + rulesEndRel(1) + length('</PLACEMENT_RULES>') - 1;
+
+    if strcmp(saveMode, 'replace')
+        % Полная замена
+        txt = [txt(1:rulesStartAbs-1), xmlRulesBlock, txt(rulesEndAbs+1:end)];
+    else
+        % Дополнение: добавляем только те правила, которых нет в существующем блоке
+        oldRulesBlock = txt(rulesStartAbs:rulesEndAbs);
+        
+        % Генерируем новые правила (уже обёрнутые в <PLACEMENT_RULES>...</PLACEMENT_RULES>)
+        newRulesInner = generatePlacementRulesXML();
+        
+        % Ищем все вхождения <PLACEMENT_RULE (начало правила)
+        ruleStarts = strfind(newRulesInner, '<PLACEMENT_RULE ');
+        filteredRules = '';
+        for i = 1:length(ruleStarts)
+            if i < length(ruleStarts)
+                ruleStr = newRulesInner(ruleStarts(i):ruleStarts(i+1)-1);
+            else
+                ruleStr = newRulesInner(ruleStarts(i):end);
+            end
+            % Извлекаем имя правила
+            nameStart = strfind(ruleStr, 'name="');
+            if ~isempty(nameStart)
+                nameStart = nameStart(1) + length('name="');
+                nameEnd = strfind(ruleStr(nameStart:end), '"');
+                if ~isempty(nameEnd)
+                    name = ruleStr(nameStart:nameStart+nameEnd(1)-2);
+                    % Проверяем, есть ли такое имя в СТАРОМ блоке правил
+                    if isempty(strfind(oldRulesBlock, ['name="' name '"']))
+                        % Такого правила ещё нет — добавляем
+                        filteredRules = [filteredRules, ruleStr]; %#ok<AGROW>
+                    end
+                end
+            end
+        end
+        
+        if ~isempty(filteredRules)
+            % Вставляем перед закрывающим тегом </PLACEMENT_RULES>
+            insertPos = rulesEndAbs - length('</PLACEMENT_RULES>') + 1;
+            txt = [txt(1:insertPos-1), filteredRules, txt(insertPos:end)];
+            % Меняем run_rules на "1", если было "0"
+            txt = regexprep(txt, '<PLACEMENT_RULES run_rules="0">', '<PLACEMENT_RULES run_rules="1">', 'once');
+        end
+    end
+
+    % --- 2. Вставка Mixed Groups (без изменений) ---
+    startTag = '<CASTMEMBER type="Group" name="Mixed Groups">';
+    startIdx = strfind(txt, startTag);
+    if isempty(startIdx)
+        set(statusBar, 'String', 'Ошибка: не найден блок Mixed Groups');
+        return;
+    end
+
+    depth = 1;
+    pos = startIdx(1) + length(startTag);
+    closeTagStart = 0;
+    while depth > 0 && pos <= length(txt)
+        nextOpen = strfind(txt(pos:end), '<CASTMEMBER');
+        nextClose = strfind(txt(pos:end), '</CASTMEMBER>');
+        if isempty(nextOpen) && isempty(nextClose), break; end
+        if isempty(nextClose) || (~isempty(nextOpen) && nextOpen(1) < nextClose(1))
+            depth = depth + 1;
+            pos = pos + nextOpen(1) + length('<CASTMEMBER') - 1;
+        else
+            depth = depth - 1;
+            if depth == 0
+                closeTagStart = pos + nextClose(1) - 1;
+                pos = pos + nextClose(1) + length('</CASTMEMBER>') - 1;
+                break;
+            end
+            pos = pos + nextClose(1) + length('</CASTMEMBER>') - 1;
+        end
+    end
+    if depth ~= 0 || closeTagStart == 0
+        set(statusBar, 'String', 'Ошибка: не найден закрывающий Mixed Groups');
+        return;
+    end
+    closingTag = txt(closeTagStart:pos-1);
+
+    before = txt(1:startIdx(1)-1);
+    after  = txt(pos:end);
+    txt = [before, startTag, newline, xmlMixed, newline, closingTag, after];
+
+    % --- 3. Вставка стартовых точек (без изменений) ---
+    if ~isempty(xmlStartsBlock)
+        if contains(txt, '<STARTS/>')
+            txt = strrep(txt, '<STARTS/>', ['<STARTS>' newline xmlStartsBlock '  </STARTS>']);
+        else
+            startsStart = strfind(txt, '<STARTS>');
+            if ~isempty(startsStart)
+                rest = txt(startsStart(1):end);
+                startsEndRel = strfind(rest, '</STARTS>');
+                if ~isempty(startsEndRel)
+                    absStEnd = startsStart(1) + startsEndRel(1) + length('</STARTS>') - 1;
+                    txt = [txt(1:startsStart(1)+length('<STARTS>')-1), newline, xmlStartsBlock, txt(absStEnd-length('</STARTS>')+1:end)];
+                end
+            end
+        end
+    end
+
+    % Сохраняем
+    fid = fopen(fullpath, 'W', 'n', 'UTF-8');
+    if fid == -1
+        set(statusBar, 'String', 'Ошибка создания файла');
+        return;
+    end
+    fprintf(fid, '%s', txt);
+    fclose(fid);
+    set(statusBar, 'String', sprintf('Сохранено в %s (правила: %s)', filename, saveMode));
+end
     
     function xmlContent = generateXML_all()
     newline = char(10);
@@ -3862,18 +4195,29 @@ end
         x = round(clickX); y = round(clickY);
         x = max(0, min(mapSize, x)); y = max(0, min(mapSize, y));
         
-        % Собираем все симметричные точки (как обычно)
         uniquePts = [];
         uniquePts = addUniqueCoordToList(uniquePts, x, y);
-        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, y); end
-        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, mapSize-y); end
-        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
-        if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
-        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, mapSize-x); end
-        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
-        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, x);
-            uniquePts = addUniqueCoordToList(uniquePts, y, mapSize-x);
+        
+        if stepSymmetryEnabled
+            curX = x; curY = y;
+            if symXEnabled, curX = mapSize - curX; end
+            if symYEnabled, curY = mapSize - curY; end
+            if symDiag1Enabled, tmp = curX; curX = curY; curY = tmp; end
+            if symDiag2Enabled, tmp = curX; curX = mapSize - curY; curY = mapSize - tmp; end
+            if ~(curX == x && curY == y)
+                uniquePts = addUniqueCoordToList(uniquePts, curX, curY);
+            end
+        else
+            if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - x, y); end
+            if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, mapSize - y); end
+            if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - x, mapSize - y); end
+            if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
+            if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - y, mapSize - x); end
+            if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - x, mapSize - y); end
+            if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+                uniquePts = addUniqueCoordToList(uniquePts, mapSize - y, x);
+                uniquePts = addUniqueCoordToList(uniquePts, y, mapSize - x);
+            end
         end
         if rotationSymmetryEnabled && playerCount >= 2
             center = mapSize/2; dx = x - center; dy = y - center;
@@ -3975,14 +4319,20 @@ end
             set(cityInfoText, 'String', sprintf('Городов: %d', cityCounter));
             if selectedCity > cityCounter, selectedCity = max(1, cityCounter); end
         end
+
+        if selectedCity > cityCounter
+            selectedCity = max(1, cityCounter);
+        end
+        % Гарантируем допустимое Value
+        curVal = get(cityListBox, 'Value');
+        if isempty(curVal) || any(curVal > cityCounter)
+            set(cityListBox, 'Value', max(1, cityCounter));
+        end
     end
 
     function selectCityFromList()
         sel = get(cityListBox, 'Value');
-        if isempty(sel)
-            return;
-        end
-        % Берём первый выделенный (если несколько, просто первый)
+        if isempty(sel), return; end
         idx = sel(1);
         if idx <= cityCounter
             selectedCity = idx;
@@ -4195,6 +4545,14 @@ end
         if selectedCity > cityCounter, selectedCity = max(1, cityCounter); end
         updateCityList();
         renumberCityLabels();
+        % Сбросим выделение на первый существующий город (если есть)
+        if cityCounter > 0
+            set(cityListBox, 'Value', 1);
+            selectedCity = 1;
+        else
+            set(cityListBox, 'Value', 1);   % даже если городов нет, вернём Value=1
+            selectedCity = 0;
+        end
     end
 
     function generateCityRules()
@@ -4305,6 +4663,15 @@ end
             placementRules{end+1} = rule;
         end
 
+        % Удаляем старые правила городов (имена содержат "City")
+        toRemove = false(1, length(placementRules));
+        for i = 1:length(placementRules)
+            if contains(placementRules{i}.name, 'City')
+                toRemove(i) = true;
+            end
+        end
+        placementRules(toRemove) = [];
+
         for i = 1:cityCounter
             for lev = 1:3
                 variantIndices = cityDefenders{i, lev};
@@ -4334,6 +4701,17 @@ end
         updateGroupBuildingsList();
         updateInfoText();
         set(statusBar, 'String', sprintf('Сгенерированы правила для %d городов (с вариантами охраны)', cityCounter));
+    end
+
+    function removePlacementRuleByName(name)
+        % Удаляет все правила с указанным именем из placementRules
+        toRemove = false(1, length(placementRules));
+        for i = 1:length(placementRules)
+            if strcmp(placementRules{i}.name, name)
+                toRemove(i) = true;
+            end
+        end
+        placementRules(toRemove) = [];
     end
 
 % ========== ФУНКЦИИ УПРАВЛЕНИЯ РЕСУРСНЫМИ СЛОТАМИ ==========
@@ -4366,16 +4744,29 @@ end
         
         uniquePts = [];
         uniquePts = addUniqueCoordToList(uniquePts, x, y);
-        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, y); end
-        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, mapSize-y); end
-        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
-        if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
-        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, mapSize-x); end
-        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
-        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, x);
-            uniquePts = addUniqueCoordToList(uniquePts, y, mapSize-x);
+        
+        if stepSymmetryEnabled
+            curX = x; curY = y;
+            if symXEnabled, curX = mapSize - curX; end
+            if symYEnabled, curY = mapSize - curY; end
+            if symDiag1Enabled, tmp = curX; curX = curY; curY = tmp; end
+            if symDiag2Enabled, tmp = curX; curX = mapSize - curY; curY = mapSize - tmp; end
+            if ~(curX == x && curY == y)
+                uniquePts = addUniqueCoordToList(uniquePts, curX, curY);
+            end
+        else
+            if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - x, y); end
+            if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, mapSize - y); end
+            if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - x, mapSize - y); end
+            if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
+            if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - y, mapSize - x); end
+            if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - x, mapSize - y); end
+            if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+                uniquePts = addUniqueCoordToList(uniquePts, mapSize - y, x);
+                uniquePts = addUniqueCoordToList(uniquePts, y, mapSize - x);
+            end
         end
+
         if rotationSymmetryEnabled && playerCount >= 2
             center = mapSize/2; dx = x - center; dy = y - center;
             angle = 2 * pi / playerCount;
@@ -4453,11 +4844,16 @@ end
             set(resSlotListBox, 'String', items);
             set(resSlotInfoText, 'String', sprintf('Слотов: %d', resourceSlotCounter));
             if selectedResourceSlot > resourceSlotCounter, selectedResourceSlot = max(1, resourceSlotCounter); end
+            curVal = get(resSlotListBox, 'Value');
+            if isempty(curVal) || any(curVal > resourceSlotCounter)
+                set(resSlotListBox, 'Value', max(1, resourceSlotCounter));
+            end
         end
     end
 
     function selectResSlotFromList()
         sel = get(resSlotListBox, 'Value');
+        if isempty(sel), return; end
         if ~isempty(sel) && sel <= resourceSlotCounter
             selectedResourceSlot = sel;
             set(statusBar, 'String', sprintf('Выбран ресурсный слот #%d', sel));
@@ -4560,6 +4956,15 @@ end
             end
         end
 
+        % Удаляем старые правила ресурсных слотов (имена содержат 'ResSlot')
+        toRemove = false(1, length(placementRules));
+        for i = 1:length(placementRules)
+            if contains(placementRules{i}.name, 'ResSlot')
+                toRemove(i) = true;
+            end
+        end
+        placementRules(toRemove) = [];
+
         % Генерируем Placement Rules для ресурсов
         for i = 1:resourceSlotCounter
             sizes = resourceSlotSizes{i};
@@ -4612,16 +5017,29 @@ end
         
         uniquePts = [];
         uniquePts = addUniqueCoordToList(uniquePts, x, y);
-        if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, y); end
-        if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, mapSize-y); end
-        if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
-        if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
-        if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, mapSize-x); end
-        if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize-x, mapSize-y); end
-        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniquePts = addUniqueCoordToList(uniquePts, mapSize-y, x);
-            uniquePts = addUniqueCoordToList(uniquePts, y, mapSize-x);
+        
+        if stepSymmetryEnabled
+            curX = x; curY = y;
+            if symXEnabled, curX = mapSize - curX; end
+            if symYEnabled, curY = mapSize - curY; end
+            if symDiag1Enabled, tmp = curX; curX = curY; curY = tmp; end
+            if symDiag2Enabled, tmp = curX; curX = mapSize - curY; curY = mapSize - tmp; end
+            if ~(curX == x && curY == y)
+                uniquePts = addUniqueCoordToList(uniquePts, curX, curY);
+            end
+        else
+            if symXEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - x, y); end
+            if symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, x, mapSize - y); end
+            if symXEnabled && symYEnabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - x, mapSize - y); end
+            if symDiag1Enabled, uniquePts = addUniqueCoordToList(uniquePts, y, x); end
+            if symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - y, mapSize - x); end
+            if symDiag1Enabled && symDiag2Enabled, uniquePts = addUniqueCoordToList(uniquePts, mapSize - x, mapSize - y); end
+            if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
+                uniquePts = addUniqueCoordToList(uniquePts, mapSize - y, x);
+                uniquePts = addUniqueCoordToList(uniquePts, y, mapSize - x);
+            end
         end
+
         if rotationSymmetryEnabled && playerCount >= 2
             center = mapSize/2; dx = x - center; dy = y - center;
             angle = 2 * pi / playerCount;
@@ -4707,11 +5125,16 @@ end
             set(buildingSlotListBox, 'String', items);
             set(slotInfoTextH, 'String', sprintf('Слотов: %d', buildingSlotCounter));
             if selectedBuildingSlot > buildingSlotCounter, selectedBuildingSlot = max(1, buildingSlotCounter); end
+            curVal = get(buildingSlotListBox, 'Value');
+            if isempty(curVal) || any(curVal > buildingSlotCounter)
+                set(buildingSlotListBox, 'Value', max(1, buildingSlotCounter));
+            end
         end
     end
 
     function selectBuildingSlotFromList()
         sel = get(buildingSlotListBox, 'Value');
+        if isempty(sel), return; end
         if ~isempty(sel) && sel <= buildingSlotCounter
             selectedBuildingSlot = sel;
             set(statusBar, 'String', sprintf('Выбран слот #%d', sel));
@@ -4922,6 +5345,15 @@ end
             'dependant', {{}}, 'exclusive', {{}});
         placementRules{end+1} = rule;
     end
+
+    % Удаляем старые правила слотов (имена содержат 'Slot')
+    toRemove = false(1, length(placementRules));
+    for i = 1:length(placementRules)
+        if contains(placementRules{i}.name, 'Slot')
+            toRemove(i) = true;
+        end
+    end
+    placementRules(toRemove) = [];
 
     % Генерация Placement Rules
     for lev = 1:3
@@ -5231,6 +5663,234 @@ end
                     end
                 end
             end
+        end
+    end
+
+    function toggleStepSymmetry()
+        stepSymmetryEnabled = get(stepSymCheck, 'Value');
+        updateSymmetryStatus();
+    end
+
+    function xml = generatePlacementRulesXML()
+        newline = char(10);
+        % Инициализируем строку xml, используя правильную конкатенацию
+        xml = ['    <OFF_LIMITS/>', newline];
+        
+        % Обязательные правила реликвий
+        xml = [xml, ...
+               '    <PLACEMENT_RULE name="Goody Boxes 100x6" type="1" number="6" chance="100" spacing="7" group_spacing="0" pattern="0" players_keep_away="7" players_stay_near="0" center_keep_away="0" center_stay_near="0" edge_keep_away="0" edge_stay_near="0" tribute_index="-1" tribute_string="Not Set" defenders_min="0" defenders_max="0" defender_spawn_rate_override="-1" defender_type="Default" village_type="Default" difficulty_flags="15">', newline, ...
+               '      <MIXED_GROUPS/>', newline, ...
+               '      <DEPENDANT_ENTRIES/>', newline, ...
+               '      <EXCLUSIVE_ENTRIES/>', newline, ...
+               '    </PLACEMENT_RULE>', newline];
+        xml = [xml, ...
+               '    <PLACEMENT_RULE name="Goody Boxes 70x1" type="1" number="1" chance="70" spacing="7" group_spacing="0" pattern="0" players_keep_away="7" players_stay_near="0" center_keep_away="0" center_stay_near="0" edge_keep_away="0" edge_stay_near="0" tribute_index="-1" tribute_string="Not Set" defenders_min="0" defenders_max="0" defender_spawn_rate_override="-1" defender_type="Default" village_type="Default" difficulty_flags="15">', newline, ...
+               '      <MIXED_GROUPS/>', newline, ...
+               '      <DEPENDANT_ENTRIES/>', newline, ...
+               '      <EXCLUSIVE_ENTRIES/>', newline, ...
+               '    </PLACEMENT_RULE>', newline];
+        xml = [xml, ...
+               '    <PLACEMENT_RULE name="Goody Boxes 30x1" type="1" number="1" chance="30" spacing="7" group_spacing="0" pattern="0" players_keep_away="7" players_stay_near="0" center_keep_away="0" center_stay_near="0" edge_keep_away="0" edge_stay_near="0" tribute_index="-1" tribute_string="Not Set" defenders_min="0" defenders_max="0" defender_spawn_rate_override="-1" defender_type="Default" village_type="Default" difficulty_flags="15">', newline, ...
+               '      <MIXED_GROUPS/>', newline, ...
+               '      <DEPENDANT_ENTRIES/>', newline, ...
+               '      <EXCLUSIVE_ENTRIES/>', newline, ...
+               '    </PLACEMENT_RULE>', newline];
+        
+        % Пользовательские правила
+        if ~isempty(placementRules)
+            for r = 1:length(placementRules)
+                rule = placementRules{r};
+                xml = [xml, ...
+                       '    <PLACEMENT_RULE name="', rule.name, '" type="', rule.type, '" number="0" chance="', rule.chance, '" spacing="0" group_spacing="0" pattern="1" players_keep_away="0" players_stay_near="0" center_keep_away="0" center_stay_near="0" edge_keep_away="0" edge_stay_near="0" tribute_index="-1" tribute_string="Not Set" defenders_min="0" defenders_max="0" defender_spawn_rate_override="-1" defender_type="Default" village_type="Default" difficulty_flags="15">', newline];
+                
+                xml = [xml, '      <MIXED_GROUPS>', newline];
+                if ~isempty(rule.mixedGroups)
+                    for mg = 1:size(rule.mixedGroups, 1)
+                        xml = [xml, '        <MIXED_GROUP name="', rule.mixedGroups{mg,1}, '" multiplier="', rule.mixedGroups{mg,2}, '"/>', newline];
+                    end
+                end
+                xml = [xml, '      </MIXED_GROUPS>', newline];
+                
+                xml = [xml, '      <DEPENDANT_ENTRIES>', newline];
+                if ~isempty(rule.dependant)
+                    for dep = 1:length(rule.dependant)
+                        xml = [xml, '        <MIXED_GROUP name="', rule.dependant{dep}, '"/>', newline];
+                    end
+                end
+                xml = [xml, '      </DEPENDANT_ENTRIES>', newline];
+                
+                xml = [xml, '      <EXCLUSIVE_ENTRIES>', newline];
+                if ~isempty(rule.exclusive)
+                    for exc = 1:length(rule.exclusive)
+                        xml = [xml, '        <MIXED_GROUP name="', rule.exclusive{exc}, '"/>', newline];
+                    end
+                end
+                xml = [xml, '      </EXCLUSIVE_ENTRIES>', newline];
+                
+                xml = [xml, '    </PLACEMENT_RULE>', newline];
+            end
+        end
+    end
+
+    function xml = generateStartsXML()
+        newline = char(10);
+        xml = '';
+        if ~isempty(startPoints)
+            for i = 1:size(startPoints, 1)
+                x = startPoints(i, 1);
+                y = startPoints(i, 2);
+                g = startPoints(i, 3);
+                xml = [xml, '      <START x="', num2str(x), '" y="', num2str(y), '" setup_name="default" group="', num2str(g), '"/>' newline];
+            end
+        end
+    end
+
+    function xml = generateMixedGroupsXML()
+        % Возвращает только блоки CASTMEMBER (Mixed Groups), без Placement Rules и стартовых точек
+        newline = char(10);
+        xml = '';
+        
+        % MIXED GROUPS (здания)
+        if ~isempty(points)
+            for g = 1:length(mixedGroups)
+                groupName = mixedGroups{g};
+                buildingIndices = groupBuildings{g};
+                if isempty(buildingIndices), continue; end
+                xml = [xml, '      <CASTMEMBER type="MixedGroup" name="', groupName, '" cx="-1" cy="-1" starting_location_index="-1">', newline];
+                for i = 1:length(buildingIndices)
+                    idx = buildingIndices(i);
+                    if idx > size(points,1), continue; end
+                    x = points(idx,1); y = points(idx,2);
+                    buildingInfo = buildingData{idx};
+                    coordX = x * SCALE_COORD; coordY = y * SCALE_COORD;
+                    left = coordX; right = coordX+1; top = coordY; bottom = coordY+1;
+                    who = '8'; o = num2str(idx-1);
+                    defendersXML = '';
+                    for d = 1:length(buildingInfo.defenders)
+                        defStr = buildingInfo.defenders{d};
+                        parts = strsplit(defStr);
+                        if length(parts)>=3
+                            count = parts{1}; defType = strjoin(parts(3:end));
+                            defendersXML = [defendersXML, '                <DEFENDER defenders_min="', count, '" defenders_max="', count, '" defender_type="', defType, '" defender_spawn_rate_override="-1"/>', newline];
+                        end
+                    end
+                    buildingXML = ['        <LANDSCAPE_ENTRY difficulty_flags="15" type="build" name="', buildingInfo.buildingType, '(', o, ') Neutral(', who, ')">', newline, ...
+                                   '          <ROOT disallow_direct_access="1">', newline, ...
+                                   '            <HEADER encrypted="1" encrypted_ver="1" version="12" filter_flags="-129"/>', newline, ...
+                                   '            <BOUNDS left="', num2str(left), '" top="', num2str(top), '" right="', num2str(right), '" bottom="', num2str(bottom), '"/>', newline, ...
+                                   '            <BUILDS>', newline, ...
+                                   '              <BUILD type="', buildingInfo.buildingType, '" who="', who, '" o="', o, '" cx="0" cy="0" z="0." z_rot="0." no_weathering="0" damage="0" dont_attack="0" difficulty_flags="15" tribute="0" tribute_rate="0" tribute_as_defender="0" name="', buildingInfo.buildingName, '" grid_filters="0" processed_by_loader="1">', newline, ...
+                                   defendersXML, ...
+                                   '                <LEADERS>', newline, ...
+                                   '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                                   '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                                   '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                                   '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                                   '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                                   '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                                   '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                                   '                  <LEADER friend_level="50." at_war="0" provoked="0" war_from_start="0"/>', newline, ...
+                                   '                </LEADERS>', newline, ...
+                                   '              </BUILD>', newline, ...
+                                   '            </BUILDS>', newline, ...
+                                   '          </ROOT>', newline, ...
+                                   '        </LANDSCAPE_ENTRY>', newline];
+                    xml = [xml, buildingXML];
+                end
+                xml = [xml, '        <CAST_LANDSCAPES/>', newline, '      </CASTMEMBER>', newline];
+            end
+        end
+
+        % ПУСТЫЕ ГРУППЫ СЛОЖНОСТИ (Diff_*)
+        diffGroupNames = {'Diff_Easy', 'Diff_Medium', 'Diff_Hard'};
+        for d = 1:length(diffGroupNames)
+            idx = find(strcmp(mixedGroups, diffGroupNames{d}), 1);
+            if ~isempty(idx) && isempty(groupBuildings{idx})
+                xml = [xml, '      <CASTMEMBER type="MixedGroup" name="', diffGroupNames{d}, '" cx="-1" cy="-1" starting_location_index="-1">', newline, ...
+                             '        <CAST_LANDSCAPES/>', newline, '      </CASTMEMBER>', newline];
+            end
+        end
+
+        % РЕСУРСЫ (TIMONIUM)
+        if ~isempty(resourcePoints)
+            for g = 1:length(resourceGroups)
+                resIndices = resourceGroupData{g};
+                if isempty(resIndices), continue; end
+                groupName = resourceGroups{g};
+                displayName = resourceGroupNames{g};
+                xml = [xml, '      <CASTMEMBER type="MixedGroup" name="', groupName, '" cx="-1" cy="-1" starting_location_index="-1">', newline];
+                for i = 1:length(resIndices)
+                    idx = resIndices(i);
+                    if idx > size(resourcePoints,1), continue; end
+                    x = resourcePoints(idx,1); y = resourcePoints(idx,2);
+                    sizeVal = resourcePoints(idx,3); gatherers = resourcePoints(idx,4);
+                    coordX = x * SCALE_COORD; coordY = y * SCALE_COORD;
+                    left = coordX; right = coordX+1; top = coordY; bottom = coordY+1;
+                    resourceData = getResourceData(sizeVal);
+                    resourceXML = ['        <LANDSCAPE_ENTRY difficulty_flags="15" type="timonium" name="', displayName, '">', newline, ...
+                                   '          <ROOT disallow_direct_access="1">', newline, ...
+                                   '            <HEADER encrypted="1" encrypted_ver="1" version="12" filter_flags="-1025"/>', newline, ...
+                                   '            <BOUNDS left="', num2str(left), '" top="', num2str(top), '" right="', num2str(right), '" bottom="', num2str(bottom), '"/>', newline, ...
+                                   '            <TIMONIUM_PATCHES>', newline, ...
+                                   '              <PATCH name="', displayName, '" num_gatherers="', num2str(gatherers), '" active="0" on_filename="timonium_', sprintf('%02d', sizeVal), '.xml">', newline, ...
+                                   '                <ROOT disallow_direct_access="1">', newline, ...
+                                   '                  <HEADER encrypted="1" encrypted_ver="1" version="12" filter_flags="1024"/>', newline, ...
+                                   '                  <BOUNDS left="', num2str(left), '" top="', num2str(top), '" right="', num2str(left + resourceData.patchWidth), '" bottom="', num2str(top + resourceData.patchHeight), '"/>', newline, ...
+                                   '                  <TERRAIN_VERTS binary_data="1">', newline, ...
+                                   '                    <CORNER_VERTS num="', num2str(resourceData.cornerNum), '" compressed="1" compressed_buff_size="', num2str(resourceData.cornerBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.cornerSize), '">', resourceData.cornerVerts, '</CORNER_VERTS>', newline, ...
+                                   '                    <CENTER_VERT_COLORS compressed="1" compressed_buff_size="', num2str(resourceData.centerBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.centerSize), '" num="', num2str(resourceData.centerNum), '">', resourceData.centerVerts, '</CENTER_VERT_COLORS>', newline, ...
+                                   '                  </TERRAIN_VERTS>', newline, ...
+                                   '                  <TERRAIN_BASETYPES saved_with_mapindices="1" binary_data="1" compressed="1" compressed_buff_size="', num2str(resourceData.baseBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.baseSize), '" num="', num2str(resourceData.baseNum), '">', resourceData.baseTypes, '</TERRAIN_BASETYPES>', newline, ...
+                                   '                  <TERRAIN_CODES binary_data="1">', newline, ...
+                                   '                    <TCOORD_CODES compressed="1" compressed_buff_size="', num2str(resourceData.tcoordBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.tcoordSize), '" num="', num2str(resourceData.tcoordNum), '">', resourceData.tcoordCodes, '</TCOORD_CODES>', newline, ...
+                                   '                    <WCOORD_CODES compressed="1" compressed_buff_size="', num2str(resourceData.wcoordBuffSize), '" xmlns:dt="urn:schemas-microsoft-com:datatypes" dt:dt="bin.base64" size="', num2str(resourceData.wcoordSize), '" num="', num2str(resourceData.wcoordNum), '">', resourceData.wcoordCodes, '</WCOORD_CODES>', newline, ...
+                                   '                  </TERRAIN_CODES>', newline, ...
+                                   '                  <TERRAIN_PREFABS binary_data="1">', newline, ...
+                                   '                    <FILENAMES/>', newline, ...
+                                   '                    <CASTNAMES/>', newline, ...
+                                   '                    <PREFAB_INFO num="0"/>', newline, ...
+                                   '                  </TERRAIN_PREFABS>', newline, ...
+                                   '                  <TREES version="1"/>', newline, ...
+                                   '                  <GRASS/>', newline, ...
+                                   '                  <UNITS/>', newline, ...
+                                   '                  <BUILDS/>', newline, ...
+                                   '                  <ITEMS/>', newline, ...
+                                   '                </ROOT>', newline, ...
+                                   '              </PATCH>', newline, ...
+                                   '            </TIMONIUM_PATCHES>', newline, ...
+                                   '          </ROOT>', newline, ...
+                                   '        </LANDSCAPE_ENTRY>', newline];
+                    xml = [xml, resourceXML];
+                end
+                xml = [xml, '        <CAST_LANDSCAPES/>', newline, '      </CASTMEMBER>', newline];
+            end
+        end
+    end
+
+    function mode = chooseRuleSaveMode()
+        dlg = dialog('Name', 'Режим сохранения правил', ...
+                     'Position', [500, 400, 280, 150], ...
+                     'WindowStyle', 'modal');
+        uicontrol('Parent', dlg, 'Style', 'text', ...
+                  'String', 'Как сохранить Placement Rules?', ...
+                  'FontSize', 10, 'FontWeight', 'bold', ...
+                  'Position', [20, 100, 240, 25]);
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', ...
+                  'String', 'Заменить все правила', ...
+                  'Position', [30, 50, 100, 35], ...
+                  'Callback', @(src,~) closeDialog('replace'));
+        uicontrol('Parent', dlg, 'Style', 'pushbutton', ...
+                  'String', 'Дополнить правила', ...
+                  'Position', [150, 50, 100, 35], ...
+                  'Callback', @(src,~) closeDialog('append'));
+        
+        % Ждём закрытия
+        mode = 'cancel';  % значение по умолчанию
+        uiwait(dlg);
+        
+        function closeDialog(choice)
+            mode = choice;
+            delete(dlg);
         end
     end
 
