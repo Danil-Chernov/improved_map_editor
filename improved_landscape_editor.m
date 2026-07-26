@@ -191,9 +191,9 @@ function terrain_brush_gui()
 
     % ---------- 2. Генерация направленного ridge-шума (единого для всей карты) ----------
     % Параметры шума
-    ridgeSigma0 = 14 * scaleFactor;   % базовый масштаб хребтов
+    ridgeSigma0 = 45 * scaleFactor;   % базовый масштаб хребтов
     ridgeWarp   = 10 * scaleFactor;   % извилистость
-    ridgeOctaves = 8;
+    ridgeOctaves = 4;
     % Один мощный направленный шум (можно несколько направлений для густоты)
     mountainNoise = zeros(targaSize, targaSize);
     for d = 1:5
