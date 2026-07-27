@@ -159,6 +159,7 @@ function terrain_brush_gui()
     end
 
     % ========== ГЕНЕРАЦИЯ TGA (с отрогами) ==========
+    % ========== ГЕНЕРАЦИЯ TGA (с отрогами) ==========
     function generateTGA()
     idx = get(mapSizePopup,'Value');
     mapSize = MAP_SIZES(idx);
@@ -171,76 +172,80 @@ function terrain_brush_gui()
     end
     scaleFactor = mapSize / BASE_MAP_SIZE;
 
-    % ---------- 1. Одна сильно размытая маска гор (форма горного массива) ----------
-    % Берём бинарную маску гор с мини-карты, размываем с большой сигмой
+    % ---------- Прогресс-бар ----------
+    totalSteps = 7;  % маски (1) + 5 направлений + финальная сборка
+    hWait = waitbar(0, 'Подготовка масок...', 'Name', 'Генерация ландшафта');
+
+    % ---------- 1. Одна сильно размытая маска гор ----------
     rawMount = double(miniMap == 4);
-    % Сигма размытия в пикселях мини-карты (чем больше, тем плавнее гора)
-    sigmaMountMini = 12;   % даёт широкий купол
+    sigmaMountMini = 12;
     mountShapeMini = imgaussfilt(rawMount, sigmaMountMini);
-    % Масштабируем до targaSize
     mountShape = imresize(mountShapeMini, [targaSize, targaSize], 'bicubic');
-    % Нормируем, чтобы максимум был 1
     mountShape = mountShape / (max(mountShape(:)) + 1e-8);
 
-    % Аналогично для низин (если нужно)
     rawBasin = double(miniMap == 1);
     sigmaBasinMini = 10;
     basinShapeMini = imgaussfilt(rawBasin, sigmaBasinMini);
     basinShape = imresize(basinShapeMini, [targaSize, targaSize], 'bicubic');
     basinShape = basinShape / (max(basinShape(:)) + 1e-8);
 
-    % ---------- 2. Генерация направленного ridge-шума (единого для всей карты) ----------
-    % Параметры шума
-    ridgeSigma0 = 45 * scaleFactor;   % базовый масштаб хребтов
-    ridgeWarp   = 10 * scaleFactor;   % извилистость
+    if ishandle(hWait)
+        waitbar(1/totalSteps, hWait, 'Маски гор и низин готовы');
+    end
+
+    % ---------- 2. Направленный ridge-шум ----------
+    ridgeSigma0 = 45 * scaleFactor;
+    ridgeWarp   = 10 * scaleFactor;
     ridgeOctaves = 4;
-    % Один мощный направленный шум (можно несколько направлений для густоты)
     mountainNoise = zeros(targaSize, targaSize);
     for d = 1:5
         angle = rand() * pi;
         mountainNoise = mountainNoise + generateDirectionalRidgeNoise(targaSize, ...
             ridgeSigma0, ridgeWarp, ridgeOctaves, angle);
+        if ishandle(hWait)
+            waitbar((1+d)/totalSteps, hWait, ...
+                sprintf('Направленный шум: %d из 5', d));
+        end
     end
     mountainNoise = mountainNoise / (max(abs(mountainNoise(:))) + 1e-8);
 
-    % ---------- 3. Базовая высота (плавный купол) ----------
-    % Высота гор в центре = 0.9, равнина = 0.5
-    baseHeight = 0.5 + 0.4 * mountShape;   % от 0.5 до 0.9
-    % Для низин: 0.5 - 0.35 * basinShape (от 0.5 до 0.15)
+    % ---------- 3. Базовая высота ----------
+    baseHeight = 0.5 + 0.4 * mountShape;
     baseHeight = baseHeight - 0.35 * basinShape;
 
-    % ---------- 4. Амплитуда хребтов зависит от крутизны склона ----------
-    % Вычисляем градиент базовой высоты (насколько круто меняется высота)
+    % ---------- 4. Амплитуда хребтов ----------
     [gx, gy] = gradient(baseHeight);
     slopeMagnitude = sqrt(gx.^2 + gy.^2);
-    % Нормируем крутизну (максимум 1)
     slopeMagnitude = slopeMagnitude / (max(slopeMagnitude(:)) + 1e-8);
-    % Амплитуда хребтов: на крутых склонах больше, на пологих меньше
-    ridgeAmplitude = 0.5 * slopeMagnitude .* mountShape;   % зависит и от крутизны, и от близости к горе
+    ridgeAmplitude = 0.5 * slopeMagnitude .* mountShape;
 
-    % ---------- 5. Сборка высоты ----------
-    % Финальный шум = направленные хребты, взвешенные по амплитуде
+    % ---------- 5. Сборка ----------
     finalNoise = mountainNoise .* ridgeAmplitude;
-
-    % Итоговая высота
     finalHeight = baseHeight + finalNoise;
-
-    % Ограничиваем диапазон
     finalHeight = max(0, min(1, finalHeight));
-
-    % Лёгкое сглаживание, чтобы убрать артефакты, но не размыть хребты
     finalHeight = imgaussfilt(finalHeight, 0.4);
 
-    % ---------- 6. Сохранение ----------
+    if ishandle(hWait)
+        waitbar(6/totalSteps, hWait, 'Сборка финальной карты...');
+    end
+
+    % ---------- 6. Подготовка к сохранению ----------
     gray = uint8(finalHeight * 255);
     rgba = cat(3, gray, gray, gray, 255*ones(size(gray),'uint8'));
+
+    % Закрываем прогресс-бар перед диалогом сохранения
+    if ishandle(hWait)
+        waitbar(1, hWait, 'Готово');
+        pause(0.2);   % чтобы пользователь увидел надпись "Готово"
+        close(hWait);
+    end
 
     [file, path] = uiputfile('*.tga','Сохранить Targa-файл');
     if isequal(file,0), return; end
     write_tga32(fullfile(path, file), rgba);
     msgbox(sprintf('Targa сохранён.\nРазмер: %dx%d\nИгровой размер: %d\nMax Height: %d',...
            targaSize, targaSize, mapSize, maxH), 'Успех');
-end
+    end
 
     % -------- Вспомогательные генераторы шума --------
     function noise = generateDirectionalRidgeNoise(sz, sigma0, warpAmp, octaves, angle)
