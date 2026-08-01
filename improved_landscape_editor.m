@@ -1,18 +1,20 @@
 function terrain_editor_gui()
     % TERRAIN_EDITOR_GUI  Редактор ландшафта на основе слоёв
-    %   Каждый слой задаёт маску, абсолютную высоту и стиль рельефа.
-    %   Позволяет рисовать маски кистью, настраивать переходы,
-    %   генерировать TGA с идеальными горными склонами и отрогами.
-    %   Добавлено управление шириной переходной зоны (σ).
+    %   Каждый слой задаёт маску, высоту и стиль рельефа.
+    %   Фоновый шум стилей придаёт характер зонам (равнина – рябь,
+    %   холмы – мягкие волны, горы – хребты). Склоновый шум создаёт
+    %   горные отроги на любом перепаде высот, управляется параметром
+    %   «Сила горного перехода». Ширина всех переходов задаётся
+    %   сигмой размытия масок.
 
     % ---------- константы ----------
-    MINIMAP_SIZE  = 256;               % размер миникарты в пикселях
+    MINIMAP_SIZE  = 256;
     MAP_SIZES     = [16,32,48,64,80,96,112,128];
     BASE_MAP_SIZE = 64;
-    MAX_HEIGHT    = 8000;              % для информации в TGA
-    BRUSH_RADIUS  = 8;                 % радиус кисти по умолчанию
+    MAX_HEIGHT    = 8000;
+    BRUSH_RADIUS  = 8;
 
-    % стили рельефа и их параметры
+    % стили рельефа
     styles = {...
         'Горы',    'mountain', [0.7 0.5 0.1];
         'Холмы',   'hill',     [0.9 0.8 0.3];
@@ -21,10 +23,9 @@ function terrain_editor_gui()
         };
     styleNames   = styles(:,1);
     styleIds     = styles(:,2);
-    styleColors  = cat(1, styles{:,3});  % Nx3 RGB
+    styleColors  = cat(1, styles{:,3});
 
     % ---------- данные слоёв ----------
-    % массив структур: mask (256x256 logical), height, style (id), name, color
     layers = struct('mask', {}, 'height', {}, 'style', {}, 'name', {}, 'color', {});
     defaultLayer = struct(...
         'mask', false(MINIMAP_SIZE, MINIMAP_SIZE), ...
@@ -32,133 +33,123 @@ function terrain_editor_gui()
         'style', 'plain', ...
         'name', 'Равнина', ...
         'color', styleColors(3,:));
-    layers(end+1) = defaultLayer;   % стартовый слой "равнина"
-    currentLayer = 1;               % индекс активного слоя
-    paintMode = 'paint';            % 'paint' или 'erase'
+    layers(end+1) = defaultLayer;
+    currentLayer = 1;
+    paintMode = 'paint';
 
-    % ---------- создание фигуры ----------
+    % ---------- фигура ----------
     fig = figure('Name','Редактор ландшафта (слои)','NumberTitle','off',...
-                 'Position',[100,80,1050,680],...
+                 'Position',[100,80,1100,720],...
                  'MenuBar','none','ToolBar','none',...
                  'CloseRequestFcn',@closeFig);
 
-    % панель инструментов
     toolPanel = uipanel('Parent',fig,'Units','pixels',...
-                        'Position',[620,30,400,600],...
+                        'Position',[640,30,440,650],...
                         'Title','Инструменты','FontSize',10);
 
-    % оси для миникарты
-    ax = axes('Parent',fig,'Units','pixels','Position',[30,40,560,560]);
+    ax = axes('Parent',fig,'Units','pixels','Position',[30,40,580,580]);
     imH = image(ax, zeros(MINIMAP_SIZE, MINIMAP_SIZE, 3));
     axis(ax,'equal','tight'); title(ax,'Мини‑карта');
     set(ax,'XTick',[],'YTick',[]);
 
-    % Создаём окружность границы генерируемой области
     theta = linspace(0,2*pi,200);
-    CENTER = MINIMAP_SIZE / 2;
-    hold(ax, 'on');
-    circleH = plot(ax, CENTER + (CENTER)*cos(theta), CENTER + (CENTER)*sin(theta), ...
+    CENTER = MINIMAP_SIZE/2;
+    hold(ax,'on');
+    circleH = plot(ax, CENTER + CENTER*cos(theta), CENTER + CENTER*sin(theta), ...
                    'Color',[1 1 1 0.6],'LineWidth',1.5,'LineStyle','--');
 
     % ---------- элементы управления ----------
-    yPos = 560;  % начальная позиция сверху вниз внутри панели
+    yPos = 620;  % верхний отступ
 
-    % Элемент выбора размера карты (создаётся раньше для updateCircle)
+    % размер карты
     mapSizePopup = uicontrol('Parent',toolPanel,'Style','popupmenu',...
-                             'String',cellstr(num2str(MAP_SIZES')),...
-                             'Value',4,...
-                             'Position',[10, yPos-450, 80, 22],...
-                             'Callback',@(~,~) updateCircle());
-
-    % Обновить окружность (теперь mapSizePopup существует)
+        'String',cellstr(num2str(MAP_SIZES')),...
+        'Value',4,...
+        'Position',[10, yPos-20, 80, 22],...
+        'Callback',@(~,~) updateCircle());
     updateCircle();
 
-    % Остальные элементы управления
+    % список слоёв
     uicontrol('Parent',toolPanel,'Style','text',...
-              'String','Слои:','FontSize',10,'FontWeight','bold',...
-              'Position',[10,yPos,100,20]);
+        'String','Слои:','FontSize',10,'FontWeight','bold',...
+        'Position',[10, yPos-50, 100,20]);
     layerListbox = uicontrol('Parent',toolPanel,'Style','listbox',...
-                             'String',{layers.name},...
-                             'Value',1,...
-                             'Position',[10,yPos-210,180,200],...
-                             'Callback',@onSelectLayer);
-
-    % добавить/удалить слой
+        'String',{layers.name},'Value',1,...
+        'Position',[10, yPos-250, 180, 190],...
+        'Callback',@onSelectLayer);
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
-              'String','Добавить',...
-              'Position',[10,yPos-235,60,25],...
-              'Callback',@addLayer);
+        'String','Добавить','Position',[10, yPos-275, 60,25],...
+        'Callback',@addLayer);
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
-              'String','Удалить',...
-              'Position',[75,yPos-235,60,25],...
-              'Callback',@deleteLayer);
+        'String','Удалить','Position',[75, yPos-275, 60,25],...
+        'Callback',@deleteLayer);
 
-    % высота слоя
+    % свойства активного слоя
     uicontrol('Parent',toolPanel,'Style','text',...
-              'String','Высота (0-1):','Position',[10,yPos-260,100,15]);
+        'String','Высота (0-1):','Position',[10, yPos-300, 100,15]);
     heightEdit = uicontrol('Parent',toolPanel,'Style','edit',...
-                           'String','0.5',...
-                           'Position',[10,yPos-280,80,25],...
-                           'Callback',@onHeightChange);
+        'String','0.5','Position',[10, yPos-320, 80,25],...
+        'Callback',@onHeightChange);
 
-    % стиль слоя
     uicontrol('Parent',toolPanel,'Style','text',...
-              'String','Стиль:','Position',[10,yPos-305,80,15]);
+        'String','Стиль:','Position',[10, yPos-345, 80,15]);
     stylePopup = uicontrol('Parent',toolPanel,'Style','popupmenu',...
-                           'String',styleNames,...
-                           'Value',3,...   % default plain
-                           'Position',[10,yPos-325,80,22],...
-                           'Callback',@onStyleChange);
+        'String',styleNames,'Value',3,...
+        'Position',[10, yPos-365, 80,22],...
+        'Callback',@onStyleChange);
 
-    % кнопки рисования / стирания
+    % инструменты рисования
     paintToggle = uicontrol('Parent',toolPanel,'Style','togglebutton',...
-                            'String','Кисть','Value',1,...
-                            'Position',[10,yPos-355,70,25],...
-                            'Callback',@(src,~) setPaintMode(src,'paint'));
+        'String','Кисть','Value',1,...
+        'Position',[200, yPos-100, 70,25],...
+        'Callback',@(src,~) setPaintMode(src,'paint'));
     eraseToggle = uicontrol('Parent',toolPanel,'Style','togglebutton',...
-                            'String','Ластик','Value',0,...
-                            'Position',[85,yPos-355,70,25],...
-                            'Callback',@(src,~) setPaintMode(src,'erase'));
+        'String','Ластик','Value',0,...
+        'Position',[275, yPos-100, 70,25],...
+        'Callback',@(src,~) setPaintMode(src,'erase'));
 
-    % радиус кисти
     uicontrol('Parent',toolPanel,'Style','text',...
-              'String','Радиус:','Position',[10,yPos-380,80,15]);
+        'String','Радиус:','Position',[200, yPos-130, 80,15]);
     radiusEdit = uicontrol('Parent',toolPanel,'Style','edit',...
-                           'String',num2str(BRUSH_RADIUS),...
-                           'Position',[10,yPos-400,80,25],...
-                           'Callback',@(src,~) updateRadius(src));
+        'String',num2str(BRUSH_RADIUS),...
+        'Position',[200, yPos-150, 70,25],...
+        'Callback',@(src,~) updateRadius(src));
 
-    % Ширина переходной зоны (сигма) – размещена справа от радиуса
+    % глобальные параметры генерации
     uicontrol('Parent',toolPanel,'Style','text',...
-              'String','Ширина перехода σ:','Position',[200,yPos-380,120,15]);
+        'String','Сигма перехода σ:','Position',[200, yPos-180, 120,15]);
     sigmaEdit = uicontrol('Parent',toolPanel,'Style','edit',...
-                          'String','45',...
-                          'Position',[200,yPos-400,80,25]);
+        'String','45',...          % значение по умолчанию
+        'Position',[200, yPos-200, 70,25]);
 
-    % Максимальная высота
     uicontrol('Parent',toolPanel,'Style','text',...
-              'String','Max Height:','Position',[10,yPos-475,100,15]);
-    maxHeightEdit = uicontrol('Parent',toolPanel,'Style','edit',...
-                              'String',num2str(MAX_HEIGHT),...
-                              'Position',[10,yPos-495,80,25]);
+        'String','Сила горного перехода:','Position',[200, yPos-230, 150,15]);
+    ridgeStrengthEdit = uicontrol('Parent',toolPanel,'Style','edit',...
+        'String','1.0',...
+        'Position',[200, yPos-250, 70,25]);
 
-    % генерация и очистка
+    uicontrol('Parent',toolPanel,'Style','text',...
+        'String','Max Height (м):','Position',[200, yPos-280, 100,15]);
+    maxHeightEdit = uicontrol('Parent',toolPanel,'Style','edit',...
+        'String',num2str(MAX_HEIGHT),...
+        'Position',[200, yPos-300, 70,25]);
+
+    % кнопки действий
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
-              'String','Сгенерировать TGA',...
-              'Position',[10,yPos-530,150,30],...
-              'BackgroundColor',[0.7,1,0.7],...
-              'Callback',@(~,~) generateTGA());
+        'String','Сгенерировать TGA',...
+        'Position',[200, yPos-350, 150,30],...
+        'BackgroundColor',[0.7,1,0.7],...
+        'Callback',@(~,~) generateTGA());
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
-              'String','Очистить маски',...
-              'Position',[10,yPos-565,150,30],...
-              'BackgroundColor',[1,0.8,0.8],...
-              'Callback',@(~,~) clearMasks());
+        'String','Очистить маски',...
+        'Position',[200, yPos-390, 150,30],...
+        'BackgroundColor',[1,0.8,0.8],...
+        'Callback',@(~,~) clearMasks());
 
     % ---------- инициализация ----------
     updateMinimapDisplay();
     updateLayerUI();
 
-    % ---------- коллбеки мыши ----------
     set(fig,'WindowButtonDownFcn',@startDraw);
     set(fig,'WindowButtonUpFcn',@stopDraw);
     drawing = false;
@@ -166,7 +157,6 @@ function terrain_editor_gui()
     % ========== вложенные функции ==========
 
     function updateLayerUI()
-        % обновить список и значения полей под активный слой
         set(layerListbox,'String',{layers.name},'Value',currentLayer);
         set(heightEdit,'String',num2str(layers(currentLayer).height));
         styleIdx = find(strcmp(styleIds, layers(currentLayer).style));
@@ -258,16 +248,12 @@ function terrain_editor_gui()
                     'YData', CENTER + r*sin(theta));
     end
 
-    % ====== отрисовка миникарты ======
     function updateMinimapDisplay()
-        % композитинг всех слоёв с прозрачностью
-        baseColor = [0.15 0.15 0.15];  % фон
+        baseColor = [0.15 0.15 0.15];
         img = repmat(reshape(baseColor,1,1,3), MINIMAP_SIZE, MINIMAP_SIZE, 1);
         for i = 1:numel(layers)
             alpha = 0.4;
-            if i == currentLayer
-                alpha = 1.0;
-            end
+            if i == currentLayer, alpha = 1.0; end
             mask = layers(i).mask;
             col = layers(i).color;
             for c = 1:3
@@ -296,20 +282,17 @@ function terrain_editor_gui()
         cp = get(ax,'CurrentPoint');
         x = round(cp(1,1)); y = round(cp(1,2));
         if x<1 || x>MINIMAP_SIZE || y<1 || y>MINIMAP_SIZE, return; end
-        [xx,yy] = meshgrid(1:MINIMAP_SIZE, 1:MINIMAP_SIZE);
+        [xx,yy] = meshgrid(1:MINIMAP_SIZE,1:MINIMAP_SIZE);
         dist = sqrt((xx-x).^2 + (yy-y).^2);
         mask = dist <= BRUSH_RADIUS;
-
         if strcmp(paintMode,'paint')
-            % активный слой получает маску, остальные очищаются
             layers(currentLayer).mask(mask) = true;
             for i = 1:numel(layers)
                 if i ~= currentLayer
                     layers(i).mask(mask) = false;
                 end
             end
-        else % ластик
-            % удаляем маску активного слоя
+        else
             layers(currentLayer).mask(mask) = false;
         end
         updateMinimapDisplay();
@@ -322,7 +305,7 @@ function terrain_editor_gui()
         res = (x>=xl(1) && x<=xl(2) && y>=yl(1) && y<=yl(2));
     end
 
-    % ========== ГЕНЕРАЦИЯ TGA (с управляемой шириной перехода) ==========
+    % ========== ГЕНЕРАЦИЯ TGA (новая архитектура) ==========
     function generateTGA()
         idx = get(mapSizePopup,'Value');
         mapSize = MAP_SIZES(idx);
@@ -334,73 +317,116 @@ function terrain_editor_gui()
             errordlg('Размер карты слишком мал.','Ошибка'); return;
         end
 
-        % Читаем значение сигмы из поля ввода
+        % считываем глобальные параметры
         sigmaMask = str2double(get(sigmaEdit,'String'));
-        if isnan(sigmaMask) || sigmaMask <= 0
-            sigmaMask = 45;   % значение по умолчанию
-        end
+        if isnan(sigmaMask) || sigmaMask <= 0, sigmaMask = 12; end
+
+        ridgeStrength = str2double(get(ridgeStrengthEdit,'String'));
+        if isnan(ridgeStrength), ridgeStrength = 1; end
+        ridgeStrength = max(0, min(1, ridgeStrength));
 
         % прогресс-бар
         hWait = waitbar(0, 'Генерация ландшафта...', 'Name', 'Генератор');
 
-        % ---------- 1. Размытые маски слоёв и сборка базовой высоты ----------
+        % ---------- 1. Размытые маски и базовая высота ----------
         waitbar(0.1, hWait, 'Вычисление базовой высоты...');
-        maskBlurred = cell(numel(layers),1);
+        numLayers = numel(layers);
+        maskBlurred = cell(numLayers,1);
         sumW = zeros(targaSize, targaSize);
 
-        for i = 1:numel(layers)
+        for i = 1:numLayers
             raw = double(layers(i).mask);
             rawBig = imresize(raw, [targaSize, targaSize], 'bilinear');
-            maskBlurred{i} = imgaussfilt(rawBig, sigmaMask);  % <- используем sigmaMask
+            maskBlurred{i} = imgaussfilt(rawBig, sigmaMask);
             sumW = sumW + maskBlurred{i};
         end
         sumW = max(sumW, 1e-8);
 
         baseHeight = zeros(targaSize, targaSize);
-        for i = 1:numel(layers)
+        for i = 1:numLayers
             baseHeight = baseHeight + maskBlurred{i} * layers(i).height;
         end
         baseHeight = baseHeight ./ sumW;
 
-        % ---------- 2. Стиль «горы» для ridge-шума ----------
-        waitbar(0.3, hWait, 'Подготовка стилей...');
+        % ---------- 2. Веса стилей ----------
+        waitbar(0.3, hWait, 'Подготовка весов стилей...');
+        plainWeight = zeros(targaSize, targaSize);
+        hillWeight  = zeros(targaSize, targaSize);
         mountWeight = zeros(targaSize, targaSize);
-        for i = 1:numel(layers)
-            if strcmp(layers(i).style, 'mountain')
-                mountWeight = mountWeight + maskBlurred{i};
+        basinWeight = zeros(targaSize, targaSize);
+
+        for i = 1:numLayers
+            switch layers(i).style
+                case 'plain'
+                    plainWeight = plainWeight + maskBlurred{i};
+                case 'hill'
+                    hillWeight = hillWeight + maskBlurred{i};
+                case 'mountain'
+                    mountWeight = mountWeight + maskBlurred{i};
+                case 'basin'
+                    basinWeight = basinWeight + maskBlurred{i};
             end
         end
-        mountWeight = mountWeight ./ sumW;   % 0..1 плавно
+        % нормировка (не обязательна, но для единообразия)
+        plainWeight = plainWeight ./ sumW;
+        hillWeight  = hillWeight ./ sumW;
+        mountWeight = mountWeight ./ sumW;
+        basinWeight = basinWeight ./ sumW;
 
-        % ---------- 3. Направленный ridge-шум ----------
+        % ---------- 3. Фоновые шумы стилей ----------
+        waitbar(0.4, hWait, 'Генерация шума стилей...');
+
+        % равнинный шум: слабый fBm (3 октавы, амплитуда ~2% от полной высоты)
+        plainNoise = generateFbmNoise(targaSize, 30, 3, 5) * 0.02;
+
+        % холмистый шум: fBm с большей амплитудой и искажением
+        hillNoise  = generateFbmNoise(targaSize, 25, 4, 8) * 0.06;
+
+        % горный шум: направленный ridge‑noise (как раньше)
         ridgeSigma0 = 45 * (mapSize / BASE_MAP_SIZE);
         ridgeWarp   = 10 * (mapSize / BASE_MAP_SIZE);
-        ridgeOctaves = 4;
         mountainNoise = zeros(targaSize, targaSize);
         for d = 1:5
             angle = rand() * pi;
             mountainNoise = mountainNoise + generateDirectionalRidgeNoise(targaSize, ...
-                ridgeSigma0, ridgeWarp, ridgeOctaves, angle);
-            waitbar(0.4 + 0.1*d, hWait, sprintf('Направленный шум %d/5',d));
+                ridgeSigma0, ridgeWarp, 4, angle);
         end
         mountainNoise = mountainNoise / (max(abs(mountainNoise(:)))+1e-8);
+        mountainNoise = mountainNoise * 0.12;  % амплитуда горного фона
 
-        % ---------- 4. Амплитуда хребтов (привязана к крутизне склона) ----------
-        waitbar(0.8, hWait, 'Расчёт уклонов...');
+        % низинный шум: инвертированный fBm (отрицательная амплитуда)
+        basinNoise = -generateFbmNoise(targaSize, 35, 3, 6) * 0.04;
+
+        % смешиваем по весам стилей
+        styleNoise = plainNoise .* plainWeight ...
+                   + hillNoise  .* hillWeight ...
+                   + mountainNoise .* mountWeight ...
+                   + basinNoise .* basinWeight;
+
+        % ---------- 4. Склоновый горный шум ----------
+        waitbar(0.6, hWait, 'Расчёт склонового шума...');
         [gx, gy] = gradient(baseHeight);
         slope = sqrt(gx.^2 + gy.^2);
-        slope = slope / (max(slope(:))+1e-8);
-        ridgeAmplitude = 0.5 * slope .* mountWeight;  % ключевая формула
+        slope = slope / (max(slope(:)) + 1e-8);
+
+        % генерируем отдельный ridge‑noise для склонов
+        slopeRidge = zeros(targaSize, targaSize);
+        for d = 1:4
+            angle = rand() * pi;
+            slopeRidge = slopeRidge + generateDirectionalRidgeNoise(targaSize, ...
+                ridgeSigma0*0.8, ridgeWarp*0.8, 3, angle);
+        end
+        slopeRidge = slopeRidge / (max(abs(slopeRidge(:)))+1e-8);
+        % амплитуда склонового шума: зависит от крутизны и силы ridgeStrength
+        slopeNoise = slopeRidge .* slope * 0.25 * ridgeStrength;
 
         % ---------- 5. Сборка финальной карты ----------
-        finalNoise = mountainNoise .* ridgeAmplitude;
-        finalHeight = baseHeight + finalNoise;
+        waitbar(0.8, hWait, 'Сборка высоты...');
+        finalHeight = baseHeight + styleNoise + slopeNoise;
         finalHeight = max(0, min(1, finalHeight));
         finalHeight = imgaussfilt(finalHeight, 0.4);
 
         waitbar(0.95, hWait, 'Сохранение...');
-
-        % ---------- 6. Подготовка RGBA ----------
         gray = uint8(finalHeight * 255);
         rgba = cat(3, gray, gray, gray, 255*ones(size(gray),'uint8'));
 
@@ -408,7 +434,6 @@ function terrain_editor_gui()
         pause(0.2);
         close(hWait);
 
-        % ---------- 7. Диалог сохранения ----------
         [file, path] = uiputfile('*.tga','Сохранить Targa-файл');
         if isequal(file,0), return; end
         write_tga32(fullfile(path, file), rgba);
@@ -416,7 +441,7 @@ function terrain_editor_gui()
                targaSize, targaSize, mapSize, maxH), 'Успех');
     end
 
-    % -------- генераторы шума (из исходного скрипта) --------
+    % ========== генераторы шума ==========
     function noise = generateDirectionalRidgeNoise(sz, sigma0, warpAmp, octaves, angle)
         noise = zeros(sz, sz);
         for oct = 1:octaves
@@ -440,12 +465,31 @@ function terrain_editor_gui()
         noise = abs(noise);
     end
 
+    function noise = generateFbmNoise(sz, sigma0, octaves, warpAmp)
+        % Фрактальный броуновский шум (fBm) с искажением
+        noise = zeros(sz, sz);
+        for oct = 1:octaves
+            raw = randn(sz, sz);
+            sigma = sigma0 / oct;
+            filtered = imgaussfilt(raw, sigma);
+            noise = noise + filtered * (0.5^(oct-1));
+        end
+        if warpAmp > 0
+            dx = imgaussfilt(randn(sz,sz), sigma0/2) * warpAmp;
+            dy = imgaussfilt(randn(sz,sz), sigma0/2) * warpAmp;
+            [X, Y] = meshgrid(1:sz, 1:sz);
+            Xw = X + dx; Yw = Y + dy;
+            noise = interp2(X, Y, noise, Xw, Yw, 'cubic', 0);
+        end
+        noise = noise / (max(abs(noise(:))) + 1e-8);
+    end
+
     function closeFig(~,~)
         delete(fig);
     end
 end
 
-% ========== Запись 32-битного TGA (как в исходнике) ==========
+% ========== Запись 32-битного TGA ==========
 function write_tga32(filename, rgba)
     [height, width, ~] = size(rgba);
     header = zeros(1,18,'uint8');
