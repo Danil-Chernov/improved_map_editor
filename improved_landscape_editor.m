@@ -1,9 +1,10 @@
 function terrain_editor_gui()
     % TERRAIN_EDITOR_GUI  Редактор ландшафта на основе слоёв
     %   - Слои с маской, высотой, стилем и индивидуальной сигмой.
-    %   - Авто-σ: σ = σ_base + k * (maxDiff^4) * 350   (расширен для крутых склонов)
+    %   - Авто-σ: σ = σ_base + k * (maxDiff^4) * 350
     %   - Отдельная маска «Проход» для подавления гор на перепадах.
     %   - Склоновый шум подавляется на малых перепадах (карта relief) и слегка на крутых склонах.
+    %   - Шум границ искажает линию маски до размытия, создавая естественные извилины.
     %   - Стили: Горы, Холмы, Равнина, Низина, Вулканическая равнина.
 
     MINIMAP_SIZE  = 256;
@@ -144,7 +145,7 @@ function terrain_editor_gui()
     uicontrol('Parent',toolPanel,'Style','text',...
         'String','Сила расширения склонов (k):','Position',[200, yPos-305, 160,15]);
     kSensEdit = uicontrol('Parent',toolPanel,'Style','edit',...
-        'String','0.0',...
+        'String','1.0',...
         'Position',[200, yPos-325, 70,25]);
 
     uicontrol('Parent',toolPanel,'Style','text',...
@@ -159,19 +160,25 @@ function terrain_editor_gui()
         'String',num2str(MAX_HEIGHT),...
         'Position',[200, yPos-415, 70,25]);
 
+    % Галочка шума границ
+    borderNoiseCheck = uicontrol('Parent',toolPanel,'Style','checkbox',...
+        'String','Извилистые границы','Value',1,...
+        'Position',[200, yPos-440, 130,20]);
+
+    % Кнопки
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
         'String','Сгенерировать TGA',...
-        'Position',[200, yPos-460, 150,30],...
+        'Position',[200, yPos-475, 150,30],...
         'BackgroundColor',[0.7,1,0.7],...
         'Callback',@(~,~) generateTGA());
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
         'String','Очистить всё',...
-        'Position',[200, yPos-500, 70,30],...
+        'Position',[200, yPos-515, 70,30],...
         'BackgroundColor',[1,0.8,0.8],...
         'Callback',@(~,~) clearAll());
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
         'String','Очистить проход',...
-        'Position',[280, yPos-500, 100,30],...
+        'Position',[280, yPos-515, 100,30],...
         'BackgroundColor',[0.8,0.9,1],...
         'Callback',@(~,~) clearPassMask());
 
@@ -397,18 +404,18 @@ function terrain_editor_gui()
         res = (x>=xl(1) && x<=xl(2) && y>=yl(1) && y<=yl(2));
     end
 
-    % ========== ГЕНЕРАЦИЯ TGA (множитель 350) ==========
+    % ========== ГЕНЕРАЦИЯ TGA (с извилистыми границами масок) ==========
     function generateTGA()
         idx = get(mapSizePopup,'Value');
         mapSize = MAP_SIZES(idx);
         maxH = str2double(get(maxHeightEdit,'String'));
         if isnan(maxH) || maxH<=0, maxH = MAX_HEIGHT; end
-
+    
         targaSize = round(256 * (mapSize/16 + 2));
         if targaSize < 1
             errordlg('Размер карты слишком мал.','Ошибка'); return;
         end
-
+    
         sigmaBase = str2double(get(sigmaBaseEdit,'String'));
         if isnan(sigmaBase) || sigmaBase <= 0, sigmaBase = 1; end
         kSens = str2double(get(kSensEdit,'String'));
@@ -416,9 +423,10 @@ function terrain_editor_gui()
         ridgeStrength = str2double(get(ridgeStrengthEdit,'String'));
         if isnan(ridgeStrength), ridgeStrength = 1; end
         ridgeStrength = max(0, min(1, ridgeStrength));
-
+        borderNoise = get(borderNoiseCheck,'Value');
+    
         hWait = waitbar(0, 'Генерация ландшафта...', 'Name', 'Генератор');
-
+    
         numLayers = numel(layers);
         sigmaLayers = zeros(1, numLayers);
         heights = [layers.height];
@@ -427,30 +435,72 @@ function terrain_editor_gui()
                 diffs = abs(heights(i) - heights);
                 diffs(i) = -inf;
                 maxDiff = max(diffs);
-                % Единственное изменение: множитель 350
                 sigmaLayers(i) = sigmaBase + kSens * (maxDiff^4) * 350;
             else
                 sigmaLayers(i) = layers(i).sigma;
             end
         end
-
+    
+        % ----- Извилистые границы (исправленный блок) -----
+        masksForBlur = cell(numLayers,1);
+        if borderNoise
+            sigmaPre = 5;
+            maskBlurredPre = cell(numLayers,1);
+            sumWPre = zeros(MINIMAP_SIZE, MINIMAP_SIZE);
+            for i = 1:numLayers
+                rawMini = double(layers(i).mask);
+                maskBlurredPre{i} = imgaussfilt(rawMini, sigmaPre);
+                sumWPre = sumWPre + maskBlurredPre{i};
+            end
+            sumWPre = max(sumWPre, 1e-8);
+            reliefPre = zeros(MINIMAP_SIZE, MINIMAP_SIZE);
+            for i = 1:numLayers
+                wi = maskBlurredPre{i} ./ sumWPre;
+                for j = i+1:numLayers
+                    wj = maskBlurredPre{j} ./ sumWPre;
+                    reliefPre = reliefPre + wi .* wj * abs(layers(i).height - layers(j).height);
+                end
+            end
+            reliefPre = reliefPre / (max(reliefPre(:)) + 1e-8);
+    
+            warpScale = 35;
+            noiseX = generateFbmNoise(MINIMAP_SIZE, 10, 3, 5);
+            noiseY = generateFbmNoise(MINIMAP_SIZE, 10, 3, 5);
+    
+            [X, Y] = meshgrid(1:MINIMAP_SIZE, 1:MINIMAP_SIZE);
+            for i = 1:numLayers
+                dx = noiseX .* reliefPre * warpScale;
+                dy = noiseY .* reliefPre * warpScale;
+                Xw = max(1, min(MINIMAP_SIZE, X + dx));
+                Yw = max(1, min(MINIMAP_SIZE, Y + dy));
+                warped = interp2(X, Y, double(layers(i).mask), Xw, Yw, 'linear', 0);
+                masksForBlur{i} = warped > 0.5;
+            end
+        else
+            for i = 1:numLayers
+                masksForBlur{i} = layers(i).mask;
+            end
+        end
+    
+        % Размытие масок
         waitbar(0.1, hWait, 'Размытие масок...');
         maskBlurred = cell(numLayers,1);
         sumW = zeros(targaSize, targaSize);
         for i = 1:numLayers
-            raw = double(layers(i).mask);
+            raw = double(masksForBlur{i});
             rawBig = imresize(raw, [targaSize, targaSize], 'bilinear');
             maskBlurred{i} = imgaussfilt(rawBig, sigmaLayers(i));
             sumW = sumW + maskBlurred{i};
         end
         sumW = max(sumW, 1e-8);
-
+    
         baseHeight = zeros(targaSize, targaSize);
         for i = 1:numLayers
             baseHeight = baseHeight + maskBlurred{i} * layers(i).height;
         end
         baseHeight = baseHeight ./ sumW;
-
+    
+        % Веса стилей
         waitbar(0.3, hWait, 'Веса стилей...');
         plainWeight   = zeros(targaSize, targaSize);
         hillWeight    = zeros(targaSize, targaSize);
@@ -467,7 +517,8 @@ function terrain_editor_gui()
                 case 'volcanic', volcanicWeight = volcanicWeight + w;
             end
         end
-
+    
+        % Шум стилей
         waitbar(0.4, hWait, 'Шум стилей...');
         plainNoise = generateFbmNoise(targaSize, 45, 4, 5) * 0.005;
         hillNoise = generateFbmNoise(targaSize, 25, 4, 8) * 0.06;
@@ -482,20 +533,21 @@ function terrain_editor_gui()
         mountainNoise = mountainNoise / (max(abs(mountainNoise(:)))+1e-8) * 0.12;
         basinNoise = -generateFbmNoise(targaSize, 35, 3, 6) * 0.04;
         volcanicNoise = generateFbmNoise(targaSize, 30, 3, 5) * 0.02;
-
+    
         styleNoise = plainNoise .* plainWeight ...
                    + hillNoise  .* hillWeight ...
                    + mountainNoise .* mountWeight ...
                    + basinNoise .* basinWeight ...
                    + volcanicNoise .* volcanicWeight;
-
+    
+        % Маска прохода
         waitbar(0.5, hWait, 'Маска прохода...');
         passRaw = double(passMask);
         passBig = imresize(passRaw, [targaSize, targaSize], 'bilinear');
         passBlurred = imgaussfilt(passBig, sigmaBase);
         passBlurred = min(passBlurred, 1);
-
-        % Карта ожидаемого рельефа (локальный перепад высот)
+    
+        % Карта рельефа для склонового шума
         relief = zeros(targaSize, targaSize);
         for i = 1:numLayers
             wi = maskBlurred{i} ./ sumW;
@@ -505,12 +557,13 @@ function terrain_editor_gui()
             end
         end
         relief = relief / (max(relief(:)) + 1e-8);
-
+    
+        % Склоновый шум
         waitbar(0.6, hWait, 'Склоновый шум...');
         [gx, gy] = gradient(baseHeight);
         slope = sqrt(gx.^2 + gy.^2);
         slope = slope / (max(slope(:)) + 1e-8);
-
+    
         slopeRidge = zeros(targaSize, targaSize);
         for d = 1:4
             angle = rand() * pi;
@@ -518,25 +571,25 @@ function terrain_editor_gui()
                 ridgeSigma0*0.8, ridgeWarp*0.8, 3, angle);
         end
         slopeRidge = slopeRidge / (max(abs(slopeRidge(:)))+1e-8);
-
-        % Лёгкое подавление шума на самых крутых участках
+    
         slopeSuppression = 1 - 0.2 * (slope.^2);
         slopeNoise = slopeRidge .* slope * 0.32 .* ridgeStrength .* relief .* slopeSuppression;
         slopeNoise = slopeNoise .* (1 - passBlurred);
-
+    
+        % Сборка
         waitbar(0.8, hWait, 'Сборка...');
         finalHeight = baseHeight + styleNoise + slopeNoise;
         finalHeight = max(0, min(1, finalHeight));
         finalHeight = imgaussfilt(finalHeight, 0.4);
-
+    
         waitbar(0.95, hWait, 'Сохранение...');
         gray = uint8(finalHeight * 255);
         rgba = cat(3, gray, gray, gray, 255*ones(size(gray),'uint8'));
-
+    
         waitbar(1, hWait, 'Готово');
         pause(0.2);
         close(hWait);
-
+    
         [file, path] = uiputfile('*.tga','Сохранить Targa-файл');
         if isequal(file,0), return; end
         write_tga32(fullfile(path, file), rgba);
