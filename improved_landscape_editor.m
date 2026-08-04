@@ -1,32 +1,30 @@
 function terrain_editor_gui()
     % TERRAIN_EDITOR_GUI  Редактор ландшафта на основе слоёв
     %   - Слои с маской, высотой, стилем и индивидуальной сигмой.
-    %   - Авто-σ: σ = σ_base * (1 + k * max|ΔH|) (при включённом флаге).
+    %   - Авто-σ: σ = σ_base + k * (maxDiff^4) * 350   (расширен для крутых склонов)
     %   - Отдельная маска «Проход» для подавления гор на перепадах.
-    %   - Генерация TGA с фоновым шумом стилей и склоновыми отрогами.
+    %   - Склоновый шум подавляется на малых перепадах (карта relief) и слегка на крутых склонах.
+    %   - Стили: Горы, Холмы, Равнина, Низина, Вулканическая равнина.
 
-    % ---------- константы ----------
     MINIMAP_SIZE  = 256;
     MAP_SIZES     = [16,32,48,64,80,96,112,128];
     BASE_MAP_SIZE = 64;
     MAX_HEIGHT    = 8000;
     BRUSH_RADIUS  = 8;
 
-    % стили рельефа (без 'pass')
     styles = {...
-        'Горы',    'mountain', [0.7 0.5 0.1];
-        'Холмы',   'hill',     [0.9 0.8 0.3];
-        'Равнина', 'plain',    [0.5 0.8 0.3];
-        'Низина',  'basin',    [0.2 0.2 0.6];
+        'Горы',                  'mountain', [0.7 0.5 0.1];
+        'Холмы',                 'hill',     [0.9 0.8 0.3];
+        'Равнина',               'plain',    [0.5 0.8 0.3];
+        'Низина',                'basin',    [0.2 0.2 0.6];
+        'Вулканическая равнина', 'volcanic', [0.3 0.3 0.3];
         };
     styleNames   = styles(:,1);
     styleIds     = styles(:,2);
     styleColors  = cat(1, styles{:,3});
 
-    % ---------- данные ----------
     layers = struct('mask', {}, 'height', {}, 'style', {}, 'name', {}, 'color', {}, ...
                     'autoSigma', {}, 'sigma', {});
-    % слой по умолчанию с авто-сигмой и sigma = 45 (база)
     defaultLayer = struct(...
         'mask', false(MINIMAP_SIZE, MINIMAP_SIZE), ...
         'height', 0.5, ...
@@ -34,18 +32,14 @@ function terrain_editor_gui()
         'name', 'Равнина', ...
         'color', styleColors(3,:), ...
         'autoSigma', true, ...
-        'sigma', 45);
+        'sigma', 1);
     layers(end+1) = defaultLayer;
     currentLayer = 1;
 
-    % маска прохода (отдельная)
     passMask = false(MINIMAP_SIZE, MINIMAP_SIZE);
-
-    % режим рисования: 'layer' или 'pass'
     drawMode = 'layer';
     paintMode = 'paint';
 
-    % ---------- фигура ----------
     fig = figure('Name','Редактор ландшафта (слои)','NumberTitle','off',...
                  'Position',[50,40,1100,740],...
                  'MenuBar','none','ToolBar','none',...
@@ -69,7 +63,6 @@ function terrain_editor_gui()
     % ---------- элементы управления ----------
     yPos = 640;
 
-    % размер карты
     mapSizePopup = uicontrol('Parent',toolPanel,'Style','popupmenu',...
         'String',cellstr(num2str(MAP_SIZES')),...
         'Value',4,...
@@ -77,7 +70,6 @@ function terrain_editor_gui()
         'Callback',@(~,~) updateCircle());
     updateCircle();
 
-    % список слоёв
     uicontrol('Parent',toolPanel,'Style','text',...
         'String','Слои:','FontSize',10,'FontWeight','bold',...
         'Position',[10, yPos-50, 100,20]);
@@ -92,7 +84,6 @@ function terrain_editor_gui()
         'String','Удалить','Position',[75, yPos-275, 60,25],...
         'Callback',@deleteLayer);
 
-    % свойства активного слоя
     uicontrol('Parent',toolPanel,'Style','text',...
         'String','Высота (0-1):','Position',[10, yPos-300, 100,15]);
     heightEdit = uicontrol('Parent',toolPanel,'Style','edit',...
@@ -106,11 +97,10 @@ function terrain_editor_gui()
         'Position',[10, yPos-365, 80,22],...
         'Callback',@onStyleChange);
 
-    % индивидуальная сигма и авто
     uicontrol('Parent',toolPanel,'Style','text',...
         'String','σ слоя:','Position',[10, yPos-390, 80,15]);
     sigmaLayerEdit = uicontrol('Parent',toolPanel,'Style','edit',...
-        'String','45',...
+        'String','1',...
         'Position',[10, yPos-410, 60,25],...
         'Callback',@onLayerSigmaChange);
     autoSigmaCheck = uicontrol('Parent',toolPanel,'Style','checkbox',...
@@ -118,7 +108,6 @@ function terrain_editor_gui()
         'Position',[80, yPos-410, 80,20],...
         'Callback',@onAutoSigmaToggle);
 
-    % переключатель режима кисти
     uicontrol('Parent',toolPanel,'Style','text',...
         'String','Режим кисти:','FontWeight','bold',...
         'Position',[200, yPos-100, 100,15]);
@@ -130,7 +119,6 @@ function terrain_editor_gui()
     passRadio  = uicontrol(modeGroup,'Style','radiobutton',...
         'String','Проход','Position',[70,25,70,20]);
 
-    % инструменты рисования (общие для слоя и прохода)
     paintToggle = uicontrol('Parent',toolPanel,'Style','togglebutton',...
         'String','Кисть','Value',1,...
         'Position',[200, yPos-180, 70,25],...
@@ -147,21 +135,20 @@ function terrain_editor_gui()
         'Position',[200, yPos-230, 70,25],...
         'Callback',@(src,~) updateRadius(src));
 
-    % глобальные параметры генерации
     uicontrol('Parent',toolPanel,'Style','text',...
         'String','σ базовая:','Position',[200, yPos-260, 100,15]);
     sigmaBaseEdit = uicontrol('Parent',toolPanel,'Style','edit',...
-        'String','45',...
+        'String','1',...
         'Position',[200, yPos-280, 70,25]);
 
     uicontrol('Parent',toolPanel,'Style','text',...
-        'String','Чувств. k:','Position',[200, yPos-305, 100,15]);
+        'String','Сила расширения склонов (k):','Position',[200, yPos-305, 160,15]);
     kSensEdit = uicontrol('Parent',toolPanel,'Style','edit',...
-        'String','0.5',...
+        'String','0.0',...
         'Position',[200, yPos-325, 70,25]);
 
     uicontrol('Parent',toolPanel,'Style','text',...
-        'String','Сила гор. перехода:','Position',[200, yPos-350, 120,15]);
+        'String','Сила горного перехода:','Position',[200, yPos-350, 130,15]);
     ridgeStrengthEdit = uicontrol('Parent',toolPanel,'Style','edit',...
         'String','1.0',...
         'Position',[200, yPos-370, 70,25]);
@@ -172,7 +159,6 @@ function terrain_editor_gui()
         'String',num2str(MAX_HEIGHT),...
         'Position',[200, yPos-415, 70,25]);
 
-    % кнопки действий
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
         'String','Сгенерировать TGA',...
         'Position',[200, yPos-460, 150,30],...
@@ -189,7 +175,6 @@ function terrain_editor_gui()
         'BackgroundColor',[0.8,0.9,1],...
         'Callback',@(~,~) clearPassMask());
 
-    % ---------- инициализация ----------
     updateMinimapDisplay();
     updateLayerUI();
 
@@ -198,7 +183,6 @@ function terrain_editor_gui()
     drawing = false;
 
     % ========== вложенные функции ==========
-
     function updateLayerUI()
         set(layerListbox,'String',{layers.name},'Value',currentLayer);
         set(heightEdit,'String',num2str(layers(currentLayer).height));
@@ -207,7 +191,6 @@ function terrain_editor_gui()
         set(stylePopup,'Value',styleIdx);
         set(autoSigmaCheck,'Value',layers(currentLayer).autoSigma);
         set(sigmaLayerEdit,'String',num2str(layers(currentLayer).sigma));
-        % если авто включено, поле сигмы делаем нередактируемым
         if layers(currentLayer).autoSigma
             set(sigmaLayerEdit,'Enable','off');
         else
@@ -234,7 +217,7 @@ function terrain_editor_gui()
             'name', newName, ...
             'color', styleColors(3,:), ...
             'autoSigma', true, ...
-            'sigma', str2double(get(sigmaBaseEdit,'String'))); % начальная сигма = базовая
+            'sigma', str2double(get(sigmaBaseEdit,'String')));
         layers(end+1) = newLayer;
         currentLayer = numel(layers);
         updateLayerUI();
@@ -278,7 +261,6 @@ function terrain_editor_gui()
         else
             set(sigmaLayerEdit,'Enable','on');
         end
-        % пересчитаем сигму, если авто (пока просто оставим значение)
     end
 
     function onLayerSigmaChange(src,~)
@@ -338,7 +320,6 @@ function terrain_editor_gui()
     function updateMinimapDisplay()
         baseColor = [0.15 0.15 0.15];
         img = repmat(reshape(baseColor,1,1,3), MINIMAP_SIZE, MINIMAP_SIZE, 1);
-        % рисуем слои
         for i = 1:numel(layers)
             alpha = 0.4;
             if i == currentLayer && strcmp(drawMode,'layer')
@@ -352,7 +333,6 @@ function terrain_editor_gui()
                 img(:,:,c) = chan;
             end
         end
-        % рисуем маску прохода голубым, если режим 'pass' – непрозрачнее
         passAlpha = 0.35;
         if strcmp(drawMode,'pass')
             passAlpha = 0.75;
@@ -400,7 +380,7 @@ function terrain_editor_gui()
             else
                 layers(currentLayer).mask(brush) = false;
             end
-        else % режим прохода
+        else
             if strcmp(paintMode,'paint')
                 passMask(brush) = true;
             else
@@ -417,7 +397,7 @@ function terrain_editor_gui()
         res = (x>=xl(1) && x<=xl(2) && y>=yl(1) && y<=yl(2));
     end
 
-    % ========== ГЕНЕРАЦИЯ TGA ==========
+    % ========== ГЕНЕРАЦИЯ TGA (множитель 350) ==========
     function generateTGA()
         idx = get(mapSizePopup,'Value');
         mapSize = MAP_SIZES(idx);
@@ -430,7 +410,7 @@ function terrain_editor_gui()
         end
 
         sigmaBase = str2double(get(sigmaBaseEdit,'String'));
-        if isnan(sigmaBase) || sigmaBase <= 0, sigmaBase = 12; end
+        if isnan(sigmaBase) || sigmaBase <= 0, sigmaBase = 1; end
         kSens = str2double(get(kSensEdit,'String'));
         if isnan(kSens) || kSens < 0, kSens = 0; end
         ridgeStrength = str2double(get(ridgeStrengthEdit,'String'));
@@ -439,7 +419,6 @@ function terrain_editor_gui()
 
         hWait = waitbar(0, 'Генерация ландшафта...', 'Name', 'Генератор');
 
-        % ---------- 1. Вычисление сигм для каждого слоя ----------
         numLayers = numel(layers);
         sigmaLayers = zeros(1, numLayers);
         heights = [layers.height];
@@ -448,13 +427,13 @@ function terrain_editor_gui()
                 diffs = abs(heights(i) - heights);
                 diffs(i) = -inf;
                 maxDiff = max(diffs);
-                sigmaLayers(i) = sigmaBase * (1 + kSens * maxDiff);
+                % Единственное изменение: множитель 350
+                sigmaLayers(i) = sigmaBase + kSens * (maxDiff^4) * 350;
             else
                 sigmaLayers(i) = layers(i).sigma;
             end
         end
 
-        % ---------- 2. Размытые маски и базовая высота ----------
         waitbar(0.1, hWait, 'Размытие масок...');
         maskBlurred = cell(numLayers,1);
         sumW = zeros(targaSize, targaSize);
@@ -472,27 +451,27 @@ function terrain_editor_gui()
         end
         baseHeight = baseHeight ./ sumW;
 
-        % ---------- 3. Веса стилей ----------
         waitbar(0.3, hWait, 'Веса стилей...');
-        plainWeight = zeros(targaSize, targaSize);
-        hillWeight  = zeros(targaSize, targaSize);
-        mountWeight = zeros(targaSize, targaSize);
-        basinWeight = zeros(targaSize, targaSize);
+        plainWeight   = zeros(targaSize, targaSize);
+        hillWeight    = zeros(targaSize, targaSize);
+        mountWeight   = zeros(targaSize, targaSize);
+        basinWeight   = zeros(targaSize, targaSize);
+        volcanicWeight = zeros(targaSize, targaSize);
         for i = 1:numLayers
             w = maskBlurred{i} ./ sumW;
             switch layers(i).style
-                case 'plain',  plainWeight = plainWeight + w;
-                case 'hill',   hillWeight  = hillWeight + w;
-                case 'mountain',mountWeight = mountWeight + w;
-                case 'basin',  basinWeight = basinWeight + w;
+                case 'plain',    plainWeight    = plainWeight + w;
+                case 'hill',     hillWeight     = hillWeight + w;
+                case 'mountain', mountWeight    = mountWeight + w;
+                case 'basin',    basinWeight    = basinWeight + w;
+                case 'volcanic', volcanicWeight = volcanicWeight + w;
             end
         end
 
-        % ---------- 4. Фоновые шумы стилей ----------
         waitbar(0.4, hWait, 'Шум стилей...');
-        plainNoise = generateFbmNoise(targaSize, 30, 3, 5) * 0.02;
-        hillNoise  = generateFbmNoise(targaSize, 25, 4, 8) * 0.06;
-        ridgeSigma0 = 45 * (mapSize / BASE_MAP_SIZE);
+        plainNoise = generateFbmNoise(targaSize, 45, 4, 5) * 0.005;
+        hillNoise = generateFbmNoise(targaSize, 25, 4, 8) * 0.06;
+        ridgeSigma0 = 50 * (mapSize / BASE_MAP_SIZE);
         ridgeWarp   = 10 * (mapSize / BASE_MAP_SIZE);
         mountainNoise = zeros(targaSize, targaSize);
         for d = 1:5
@@ -502,20 +481,31 @@ function terrain_editor_gui()
         end
         mountainNoise = mountainNoise / (max(abs(mountainNoise(:)))+1e-8) * 0.12;
         basinNoise = -generateFbmNoise(targaSize, 35, 3, 6) * 0.04;
+        volcanicNoise = generateFbmNoise(targaSize, 30, 3, 5) * 0.02;
 
         styleNoise = plainNoise .* plainWeight ...
                    + hillNoise  .* hillWeight ...
                    + mountainNoise .* mountWeight ...
-                   + basinNoise .* basinWeight;
+                   + basinNoise .* basinWeight ...
+                   + volcanicNoise .* volcanicWeight;
 
-        % ---------- 5. Маска прохода ----------
         waitbar(0.5, hWait, 'Маска прохода...');
         passRaw = double(passMask);
         passBig = imresize(passRaw, [targaSize, targaSize], 'bilinear');
-        passBlurred = imgaussfilt(passBig, sigmaBase); % используем базовую сигму
+        passBlurred = imgaussfilt(passBig, sigmaBase);
         passBlurred = min(passBlurred, 1);
 
-        % ---------- 6. Склоновый шум ----------
+        % Карта ожидаемого рельефа (локальный перепад высот)
+        relief = zeros(targaSize, targaSize);
+        for i = 1:numLayers
+            wi = maskBlurred{i} ./ sumW;
+            for j = i+1:numLayers
+                wj = maskBlurred{j} ./ sumW;
+                relief = relief + wi .* wj * abs(layers(i).height - layers(j).height);
+            end
+        end
+        relief = relief / (max(relief(:)) + 1e-8);
+
         waitbar(0.6, hWait, 'Склоновый шум...');
         [gx, gy] = gradient(baseHeight);
         slope = sqrt(gx.^2 + gy.^2);
@@ -528,10 +518,12 @@ function terrain_editor_gui()
                 ridgeSigma0*0.8, ridgeWarp*0.8, 3, angle);
         end
         slopeRidge = slopeRidge / (max(abs(slopeRidge(:)))+1e-8);
-        slopeNoise = slopeRidge .* slope * 0.25 * ridgeStrength;
-        slopeNoise = slopeNoise .* (1 - passBlurred);  % подавление в проходах
 
-        % ---------- 7. Сборка ----------
+        % Лёгкое подавление шума на самых крутых участках
+        slopeSuppression = 1 - 0.2 * (slope.^2);
+        slopeNoise = slopeRidge .* slope * 0.32 .* ridgeStrength .* relief .* slopeSuppression;
+        slopeNoise = slopeNoise .* (1 - passBlurred);
+
         waitbar(0.8, hWait, 'Сборка...');
         finalHeight = baseHeight + styleNoise + slopeNoise;
         finalHeight = max(0, min(1, finalHeight));
@@ -552,7 +544,6 @@ function terrain_editor_gui()
                targaSize, targaSize, mapSize, maxH), 'Успех');
     end
 
-    % ========== генераторы шума ==========
     function noise = generateDirectionalRidgeNoise(sz, sigma0, warpAmp, octaves, angle)
         noise = zeros(sz, sz);
         for oct = 1:octaves
@@ -599,7 +590,6 @@ function terrain_editor_gui()
     end
 end
 
-% ========== Запись TGA ==========
 function write_tga32(filename, rgba)
     [height, width, ~] = size(rgba);
     header = zeros(1,18,'uint8');
