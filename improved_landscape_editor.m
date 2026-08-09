@@ -1,10 +1,8 @@
 function terrain_editor_gui()
     % TERRAIN_EDITOR_GUI  Редактор ландшафта на основе слоёв
-    %   - Слои с маской, высотой, стилем и индивидуальной сигмой.
-    %   - Авто-σ: σ = σ_base + k * (maxDiff^4) * 350
+    %   - Попарное размытие масок: σ = σ_base + kSens * (|ΔH|^1.5) * 100
     %   - Отдельная маска «Проход» для подавления гор на перепадах.
-    %   - Склоновый шум подавляется на малых перепадах (карта relief) и слегка на крутых склонах.
-    %   - Шум границ искажает линию маски до размытия, создавая естественные извилины.
+    %   - Извилистые границы (искажение масок до размытия).
     %   - Стили: Горы, Холмы, Равнина, Низина, Вулканическая равнина.
 
     MINIMAP_SIZE  = 256;
@@ -160,12 +158,10 @@ function terrain_editor_gui()
         'String',num2str(MAX_HEIGHT),...
         'Position',[200, yPos-415, 70,25]);
 
-    % Галочка шума границ
     borderNoiseCheck = uicontrol('Parent',toolPanel,'Style','checkbox',...
         'String','Извилистые границы','Value',1,...
         'Position',[200, yPos-440, 130,20]);
 
-    % Кнопки
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
         'String','Сгенерировать TGA',...
         'Position',[200, yPos-475, 150,30],...
@@ -404,7 +400,7 @@ function terrain_editor_gui()
         res = (x>=xl(1) && x<=xl(2) && y>=yl(1) && y<=yl(2));
     end
 
-    % ========== ГЕНЕРАЦИЯ TGA (с извилистыми границами масок) ==========
+    % ========== ГЕНЕРАЦИЯ TGA (попарное размытие) ==========
     function generateTGA()
         idx = get(mapSizePopup,'Value');
         mapSize = MAP_SIZES(idx);
@@ -428,20 +424,9 @@ function terrain_editor_gui()
         hWait = waitbar(0, 'Генерация ландшафта...', 'Name', 'Генератор');
     
         numLayers = numel(layers);
-        sigmaLayers = zeros(1, numLayers);
         heights = [layers.height];
-        for i = 1:numLayers
-            if layers(i).autoSigma
-                diffs = abs(heights(i) - heights);
-                diffs(i) = -inf;
-                maxDiff = max(diffs);
-                sigmaLayers(i) = sigmaBase + kSens * (maxDiff^4) * 350;
-            else
-                sigmaLayers(i) = layers(i).sigma;
-            end
-        end
     
-        % ----- Извилистые границы (исправленный блок) -----
+        % ----- Извилистые границы (если включены) -----
         masksForBlur = cell(numLayers,1);
         if borderNoise
             sigmaPre = 5;
@@ -462,11 +447,9 @@ function terrain_editor_gui()
                 end
             end
             reliefPre = reliefPre / (max(reliefPre(:)) + 1e-8);
-    
             warpScale = 35;
             noiseX = generateFbmNoise(MINIMAP_SIZE, 10, 3, 5);
             noiseY = generateFbmNoise(MINIMAP_SIZE, 10, 3, 5);
-    
             [X, Y] = meshgrid(1:MINIMAP_SIZE, 1:MINIMAP_SIZE);
             for i = 1:numLayers
                 dx = noiseX .* reliefPre * warpScale;
@@ -482,7 +465,37 @@ function terrain_editor_gui()
             end
         end
     
-        % Размытие масок
+        % ----- Определение соседей для каждого слоя -----
+        neighborMaxDiff = zeros(1, numLayers);
+        for i = 1:numLayers
+            % Размываем маску слоя i с небольшой сигмой для поиска соседей
+            blurI = imgaussfilt(double(masksForBlur{i}), 5);
+            maxDiff = 0;
+            for j = 1:numLayers
+                if i == j, continue; end
+                blurJ = imgaussfilt(double(masksForBlur{j}), 5);
+                % Проверяем, есть ли пересечение (область, где обе маски > 0.1)
+                if any(blurI(:) > 0.1 & blurJ(:) > 0.1)
+                    diffH = abs(heights(i) - heights(j));
+                    if diffH > maxDiff
+                        maxDiff = diffH;
+                    end
+                end
+            end
+            neighborMaxDiff(i) = maxDiff;
+        end
+    
+        % ----- Сигмы для слоёв (по соседям) -----
+        sigmaLayers = zeros(1, numLayers);
+        for i = 1:numLayers
+            if layers(i).autoSigma
+                sigmaLayers(i) = sigmaBase + kSens * (neighborMaxDiff(i)^1.5) * 100;
+            else
+                sigmaLayers(i) = layers(i).sigma;
+            end
+        end
+    
+        % Размытие масок (каждая со своей сигмой)
         waitbar(0.1, hWait, 'Размытие масок...');
         maskBlurred = cell(numLayers,1);
         sumW = zeros(targaSize, targaSize);
