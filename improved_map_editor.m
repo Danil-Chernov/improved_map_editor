@@ -5264,7 +5264,31 @@ end
         set(statusBar, 'String', 'Выберите хотя бы один тип здания!');
         return;
     end
-    availableTypes = [buildingTypes(selTypeIndices, 1); customBuildingTypes(:)];
+    numStandard = size(buildingTypes, 1);
+    selTypeIndices = get(buildingPopup, 'Value');
+    
+    % Убедимся, что это скаляр
+    if ~isscalar(selTypeIndices)
+        set(statusBar, 'String', 'Ошибка: выберите один тип здания');
+        return;
+    end
+    
+    if selTypeIndices >= 1 && selTypeIndices <= numStandard
+        % Выбран стандартный тип
+        availableTypes = buildingTypes(selTypeIndices, 1);
+    elseif selTypeIndices > numStandard
+        % Выбран кастомный тип
+        customIdx = selTypeIndices - numStandard;
+        if customIdx >= 1 && customIdx <= length(customBuildingTypes)
+            availableTypes = customBuildingTypes{customIdx};
+        else
+            set(statusBar, 'String', 'Ошибка: выбран неверный кастомный тип');
+            return;
+        end
+    else
+        set(statusBar, 'String', 'Ошибка: неверный индекс типа');
+        return;
+    end
     % Убираем возможные дубликаты (на случай, если кастомный тип совпал с выбранным)
     availableTypes = unique(availableTypes, 'stable');
     k = length(availableTypes);

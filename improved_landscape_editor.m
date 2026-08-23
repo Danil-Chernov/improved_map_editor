@@ -1,9 +1,8 @@
 function terrain_editor_gui()
-    % TERRAIN_EDITOR_GUI  Редактор ландшафта на основе слоёв
-    %   - Попарное размытие масок: σ = σ_base + kSens * (|ΔH|^1.5) * 100
-    %   - Отдельная маска «Проход» для подавления гор на перепадах.
-    %   - Извилистые границы (искажение масок до размытия).
-    %   - Стили: Горы, Холмы, Равнина, Низина, Вулканическая равнина.
+    % TERRAIN_EDITOR_GUI  Редактор ландшафта на основе слоёв (оптимизирован)
+    %   - Использование одинарной точности (single) для снижения памяти и ускорения.
+    %   - Быстрая и корректная запись TGA.
+    %   - Все функции сохранены: слои, стили, симметрия, линии симметрии, дюны Пуассона.
 
     MINIMAP_SIZE  = 256;
     MAP_SIZES     = [16,32,48,64,80,96,112,128];
@@ -12,18 +11,20 @@ function terrain_editor_gui()
     BRUSH_RADIUS  = 8;
 
     styles = {...
-        'Горы',                  'mountain', [0.7 0.5 0.1];
-        'Холмы',                 'hill',     [0.9 0.8 0.3];
-        'Равнина',               'plain',    [0.5 0.8 0.3];
-        'Низина',                'basin',    [0.2 0.2 0.6];
-        'Вулканическая равнина', 'volcanic', [0.3 0.3 0.3];
+        'Горы',                  'mountain',     [0.7 0.5 0.1];
+        'Холмы',                 'hill',         [0.9 0.8 0.3];
+        'Равнина',               'plain',        [0.5 0.8 0.3];
+        'Низина',                'basin',        [0.2 0.2 0.6];
+        'Вулканическая равнина', 'volcanic',     [0.3 0.3 0.3];
+        'Пустыня',               'desert',       [0.9 0.8 0.4];
+        'Пустынные гребни',      'desert_ridge', [0.8 0.6 0.2];
         };
     styleNames   = styles(:,1);
     styleIds     = styles(:,2);
     styleColors  = cat(1, styles{:,3});
 
     layers = struct('mask', {}, 'height', {}, 'style', {}, 'name', {}, 'color', {}, ...
-                    'autoSigma', {}, 'sigma', {});
+                    'autoSigma', {}, 'sigma', {}, 'ridgeAngle', {});
     defaultLayer = struct(...
         'mask', false(MINIMAP_SIZE, MINIMAP_SIZE), ...
         'height', 0.5, ...
@@ -31,13 +32,19 @@ function terrain_editor_gui()
         'name', 'Равнина', ...
         'color', styleColors(3,:), ...
         'autoSigma', true, ...
-        'sigma', 1);
+        'sigma', 1, ...
+        'ridgeAngle', 0);
     layers(end+1) = defaultLayer;
     currentLayer = 1;
 
     passMask = false(MINIMAP_SIZE, MINIMAP_SIZE);
     drawMode = 'layer';
     paintMode = 'paint';
+    symmetryX = false;
+    symmetryY = false;
+
+    % Предварительная координатная сетка для рисования (single)
+    [brushX, brushY] = meshgrid(single(1:MINIMAP_SIZE), single(1:MINIMAP_SIZE));
 
     fig = figure('Name','Редактор ландшафта (слои)','NumberTitle','off',...
                  'Position',[50,40,1100,740],...
@@ -58,6 +65,14 @@ function terrain_editor_gui()
     hold(ax,'on');
     circleH = plot(ax, CENTER + CENTER*cos(theta), CENTER + CENTER*sin(theta), ...
                    'Color',[1 1 1 0.6],'LineWidth',1.5,'LineStyle','--');
+
+    % Линии симметрии
+    symXLine = plot(ax, [CENTER, CENTER], [1, MINIMAP_SIZE], ...
+                    'Color', [1 0.5 0 0.7], 'LineWidth', 1.5, 'LineStyle', ':', ...
+                    'Visible', 'off');
+    symYLine = plot(ax, [1, MINIMAP_SIZE], [CENTER, CENTER], ...
+                    'Color', [1 0.5 0 0.7], 'LineWidth', 1.5, 'LineStyle', ':', ...
+                    'Visible', 'off');
 
     % ---------- элементы управления ----------
     yPos = 640;
@@ -106,6 +121,15 @@ function terrain_editor_gui()
         'String','Авто-σ','Value',1,...
         'Position',[80, yPos-410, 80,20],...
         'Callback',@onAutoSigmaToggle);
+
+    uicontrol('Parent',toolPanel,'Style','text',...
+        'String','Угол дюн (°):','Position',[10, yPos-435, 100,15],...
+        'Tag','ridgeAngleLabel');
+    ridgeAngleEdit = uicontrol('Parent',toolPanel,'Style','edit',...
+        'String','0',...
+        'Position',[10, yPos-455, 60,25],...
+        'Callback',@onRidgeAngleChange,...
+        'Tag','ridgeAngleEdit');
 
     uicontrol('Parent',toolPanel,'Style','text',...
         'String','Режим кисти:','FontWeight','bold',...
@@ -178,6 +202,18 @@ function terrain_editor_gui()
         'BackgroundColor',[0.8,0.9,1],...
         'Callback',@(~,~) clearPassMask());
 
+    % Симметрия
+    uicontrol('Parent',toolPanel,'Style','text',...
+        'String','Симметрия:','Position',[200, yPos-20, 100,15]);
+    symmetryXCheck = uicontrol('Parent',toolPanel,'Style','checkbox',...
+        'String','по X','Value',0,...
+        'Position',[200, yPos-40, 70,20],...
+        'Callback',@onSymmetryXChange);
+    symmetryYCheck = uicontrol('Parent',toolPanel,'Style','checkbox',...
+        'String','по Y','Value',0,...
+        'Position',[280, yPos-40, 70,20],...
+        'Callback',@onSymmetryYChange);
+
     updateMinimapDisplay();
     updateLayerUI();
 
@@ -198,6 +234,14 @@ function terrain_editor_gui()
             set(sigmaLayerEdit,'Enable','off');
         else
             set(sigmaLayerEdit,'Enable','on');
+        end
+        set(ridgeAngleEdit,'String',num2str(layers(currentLayer).ridgeAngle));
+        if any(strcmp(layers(currentLayer).style, {'desert','desert_ridge'}))
+            set(findobj('Tag','ridgeAngleLabel'),'Visible','on');
+            set(ridgeAngleEdit,'Visible','on');
+        else
+            set(findobj('Tag','ridgeAngleLabel'),'Visible','off');
+            set(ridgeAngleEdit,'Visible','off');
         end
     end
 
@@ -220,7 +264,8 @@ function terrain_editor_gui()
             'name', newName, ...
             'color', styleColors(3,:), ...
             'autoSigma', true, ...
-            'sigma', str2double(get(sigmaBaseEdit,'String')));
+            'sigma', str2double(get(sigmaBaseEdit,'String')), ...
+            'ridgeAngle', 0);
         layers(end+1) = newLayer;
         currentLayer = numel(layers);
         updateLayerUI();
@@ -254,6 +299,13 @@ function terrain_editor_gui()
         idx = get(src,'Value');
         layers(currentLayer).style = styleIds{idx};
         layers(currentLayer).color = styleColors(idx,:);
+        if any(strcmp(layers(currentLayer).style, {'desert','desert_ridge'}))
+            set(findobj('Tag','ridgeAngleLabel'),'Visible','on');
+            set(ridgeAngleEdit,'Visible','on');
+        else
+            set(findobj('Tag','ridgeAngleLabel'),'Visible','off');
+            set(ridgeAngleEdit,'Visible','off');
+        end
         updateMinimapDisplay();
     end
 
@@ -273,6 +325,29 @@ function terrain_editor_gui()
         else
             set(src,'String',num2str(layers(currentLayer).sigma));
         end
+    end
+
+    function onRidgeAngleChange(src,~)
+        val = str2double(get(src,'String'));
+        if ~isnan(val)
+            layers(currentLayer).ridgeAngle = val;
+        else
+            set(src,'String',num2str(layers(currentLayer).ridgeAngle));
+        end
+    end
+
+    function onSymmetryXChange(src,~)
+        symmetryX = get(src,'Value');
+        set(symXLine, 'Visible', onoff(symmetryX));
+    end
+
+    function onSymmetryYChange(src,~)
+        symmetryY = get(src,'Value');
+        set(symYLine, 'Visible', onoff(symmetryY));
+    end
+
+    function s = onoff(val)
+        if val, s = 'on'; else, s = 'off'; end
     end
 
     function onModeChanged(~,event)
@@ -364,14 +439,33 @@ function terrain_editor_gui()
     end
 
     function drawBrush(~,~)
-        if ~drawing, return; end
-        cp = get(ax,'CurrentPoint');
-        x = round(cp(1,1)); y = round(cp(1,2));
-        if x<1 || x>MINIMAP_SIZE || y<1 || y>MINIMAP_SIZE, return; end
-        [xx,yy] = meshgrid(1:MINIMAP_SIZE,1:MINIMAP_SIZE);
-        dist = sqrt((xx-x).^2 + (yy-y).^2);
-        brush = dist <= BRUSH_RADIUS;
+        try
+            if ~drawing, return; end
+            cp = get(ax,'CurrentPoint');
+            x = round(cp(1,1)); y = round(cp(1,2));
+            if x<1 || x>MINIMAP_SIZE || y<1 || y>MINIMAP_SIZE, return; end
+            dist = hypot(brushX - x, brushY - y);
+            brush = dist <= BRUSH_RADIUS;
 
+            applyBrush(brush);
+            if symmetryX
+                applyBrush(fliplr(brush));
+            end
+            if symmetryY
+                applyBrush(flipud(brush));
+            end
+            if symmetryX && symmetryY
+                applyBrush(fliplr(flipud(brush)));
+            end
+            updateMinimapDisplay();
+        catch ME
+            drawing = false;
+            set(fig,'WindowButtonMotionFcn',[]);
+            errordlg(['Ошибка рисования: ' ME.message], 'Ошибка');
+        end
+    end
+
+    function applyBrush(brush)
         if strcmp(drawMode,'layer')
             if strcmp(paintMode,'paint')
                 layers(currentLayer).mask(brush) = true;
@@ -390,7 +484,6 @@ function terrain_editor_gui()
                 passMask(brush) = false;
             end
         end
-        updateMinimapDisplay();
     end
 
     function res = isMouseInAxes()
@@ -400,220 +493,280 @@ function terrain_editor_gui()
         res = (x>=xl(1) && x<=xl(2) && y>=yl(1) && y<=yl(2));
     end
 
-    % ========== ГЕНЕРАЦИЯ TGA (попарное размытие) ==========
+    % ========== ГЕНЕРАЦИЯ TGA ==========
     function generateTGA()
-        idx = get(mapSizePopup,'Value');
-        mapSize = MAP_SIZES(idx);
-        maxH = str2double(get(maxHeightEdit,'String'));
-        if isnan(maxH) || maxH<=0, maxH = MAX_HEIGHT; end
-    
-        targaSize = round(256 * (mapSize/16 + 2));
-        if targaSize < 1
-            errordlg('Размер карты слишком мал.','Ошибка'); return;
-        end
-    
-        sigmaBase = str2double(get(sigmaBaseEdit,'String'));
-        if isnan(sigmaBase) || sigmaBase <= 0, sigmaBase = 1; end
-        kSens = str2double(get(kSensEdit,'String'));
-        if isnan(kSens) || kSens < 0, kSens = 0; end
-        ridgeStrength = str2double(get(ridgeStrengthEdit,'String'));
-        if isnan(ridgeStrength), ridgeStrength = 1; end
-        ridgeStrength = max(0, min(1, ridgeStrength));
-        borderNoise = get(borderNoiseCheck,'Value');
-    
-        hWait = waitbar(0, 'Генерация ландшафта...', 'Name', 'Генератор');
-    
-        numLayers = numel(layers);
-        heights = [layers.height];
-    
-        % ----- Извилистые границы (если включены) -----
-        masksForBlur = cell(numLayers,1);
-        if borderNoise
-            sigmaPre = 5;
-            maskBlurredPre = cell(numLayers,1);
-            sumWPre = zeros(MINIMAP_SIZE, MINIMAP_SIZE);
-            for i = 1:numLayers
-                rawMini = double(layers(i).mask);
-                maskBlurredPre{i} = imgaussfilt(rawMini, sigmaPre);
-                sumWPre = sumWPre + maskBlurredPre{i};
+        hWait = [];
+        try
+            idx = get(mapSizePopup,'Value');
+            mapSize = MAP_SIZES(idx);
+            maxH = str2double(get(maxHeightEdit,'String'));
+            if isnan(maxH) || maxH<=0, maxH = MAX_HEIGHT; end
+
+            targaSize = round(256 * (mapSize/16 + 2));
+            if targaSize > 4096
+                errordlg('Слишком большой размер карты. Максимум 4096 пикселей.', 'Ошибка');
+                return;
             end
-            sumWPre = max(sumWPre, 1e-8);
-            reliefPre = zeros(MINIMAP_SIZE, MINIMAP_SIZE);
-            for i = 1:numLayers
-                wi = maskBlurredPre{i} ./ sumWPre;
-                for j = i+1:numLayers
-                    wj = maskBlurredPre{j} ./ sumWPre;
-                    reliefPre = reliefPre + wi .* wj * abs(layers(i).height - layers(j).height);
+            if targaSize < 1
+                errordlg('Размер карты слишком мал.','Ошибка'); return;
+            end
+
+            sigmaBase = str2double(get(sigmaBaseEdit,'String'));
+            if isnan(sigmaBase) || sigmaBase <= 0, sigmaBase = 1; end
+            kSens = str2double(get(kSensEdit,'String'));
+            if isnan(kSens) || kSens < 0, kSens = 0; end
+            ridgeStrength = str2double(get(ridgeStrengthEdit,'String'));
+            if isnan(ridgeStrength), ridgeStrength = 1; end
+            ridgeStrength = max(0, min(1, ridgeStrength));
+            borderNoise = get(borderNoiseCheck,'Value');
+
+            hWait = waitbar(0, 'Генерация ландшафта...', 'Name', 'Генератор');
+
+            numLayers = numel(layers);
+            heights = [layers.height];
+
+            % ----- Извилистые границы -----
+            masksForBlur = cell(numLayers,1);
+            if borderNoise
+                sigmaPre = 5;
+                maskBlurredPre = cell(numLayers,1);
+                sumWPre = zeros(MINIMAP_SIZE, MINIMAP_SIZE, 'single');
+                for i = 1:numLayers
+                    rawMini = single(layers(i).mask);
+                    maskBlurredPre{i} = imgaussfilt(rawMini, sigmaPre);
+                    sumWPre = sumWPre + maskBlurredPre{i};
                 end
-            end
-            reliefPre = reliefPre / (max(reliefPre(:)) + 1e-8);
-            warpScale = 35;
-            noiseX = generateFbmNoise(MINIMAP_SIZE, 10, 3, 5);
-            noiseY = generateFbmNoise(MINIMAP_SIZE, 10, 3, 5);
-            [X, Y] = meshgrid(1:MINIMAP_SIZE, 1:MINIMAP_SIZE);
-            for i = 1:numLayers
-                dx = noiseX .* reliefPre * warpScale;
-                dy = noiseY .* reliefPre * warpScale;
-                Xw = max(1, min(MINIMAP_SIZE, X + dx));
-                Yw = max(1, min(MINIMAP_SIZE, Y + dy));
-                warped = interp2(X, Y, double(layers(i).mask), Xw, Yw, 'linear', 0);
-                masksForBlur{i} = warped > 0.5;
-            end
-        else
-            for i = 1:numLayers
-                masksForBlur{i} = layers(i).mask;
-            end
-        end
-    
-        % ----- Определение соседей для каждого слоя -----
-        neighborMaxDiff = zeros(1, numLayers);
-        for i = 1:numLayers
-            % Размываем маску слоя i с небольшой сигмой для поиска соседей
-            blurI = imgaussfilt(double(masksForBlur{i}), 5);
-            maxDiff = 0;
-            for j = 1:numLayers
-                if i == j, continue; end
-                blurJ = imgaussfilt(double(masksForBlur{j}), 5);
-                % Проверяем, есть ли пересечение (область, где обе маски > 0.1)
-                if any(blurI(:) > 0.1 & blurJ(:) > 0.1)
-                    diffH = abs(heights(i) - heights(j));
-                    if diffH > maxDiff
-                        maxDiff = diffH;
+                sumWPre = max(sumWPre, 1e-8);
+                reliefPre = zeros(MINIMAP_SIZE, MINIMAP_SIZE, 'single');
+                for i = 1:numLayers
+                    wi = maskBlurredPre{i} ./ sumWPre;
+                    for j = i+1:numLayers
+                        wj = maskBlurredPre{j} ./ sumWPre;
+                        reliefPre = reliefPre + wi .* wj * abs(layers(i).height - layers(j).height);
                     end
                 end
-            end
-            neighborMaxDiff(i) = maxDiff;
-        end
-    
-        % ----- Сигмы для слоёв (по соседям) -----
-        sigmaLayers = zeros(1, numLayers);
-        for i = 1:numLayers
-            if layers(i).autoSigma
-                sigmaLayers(i) = sigmaBase + kSens * (neighborMaxDiff(i)^1.5) * 100;
+                reliefPre = reliefPre / (max(reliefPre(:)) + 1e-8);
+                warpScale = 35;
+                noiseX = generateFbmNoise(MINIMAP_SIZE, 10, 3, 5);
+                noiseY = generateFbmNoise(MINIMAP_SIZE, 10, 3, 5);
+                [X, Y] = meshgrid(single(1:MINIMAP_SIZE), single(1:MINIMAP_SIZE));
+                for i = 1:numLayers
+                    dx = noiseX .* reliefPre * warpScale;
+                    dy = noiseY .* reliefPre * warpScale;
+                    Xw = max(1, min(MINIMAP_SIZE, X + dx));
+                    Yw = max(1, min(MINIMAP_SIZE, Y + dy));
+                    warped = interp2(X, Y, single(layers(i).mask), Xw, Yw, 'linear', 0);
+                    masksForBlur{i} = warped > 0.5;
+                end
             else
-                sigmaLayers(i) = layers(i).sigma;
+                for i = 1:numLayers
+                    masksForBlur{i} = single(layers(i).mask);
+                end
             end
-        end
-    
-        % Размытие масок (каждая со своей сигмой)
-        waitbar(0.1, hWait, 'Размытие масок...');
-        maskBlurred = cell(numLayers,1);
-        sumW = zeros(targaSize, targaSize);
-        for i = 1:numLayers
-            raw = double(masksForBlur{i});
-            rawBig = imresize(raw, [targaSize, targaSize], 'bilinear');
-            maskBlurred{i} = imgaussfilt(rawBig, sigmaLayers(i));
-            sumW = sumW + maskBlurred{i};
-        end
-        sumW = max(sumW, 1e-8);
-    
-        baseHeight = zeros(targaSize, targaSize);
-        for i = 1:numLayers
-            baseHeight = baseHeight + maskBlurred{i} * layers(i).height;
-        end
-        baseHeight = baseHeight ./ sumW;
-    
-        % Веса стилей
-        waitbar(0.3, hWait, 'Веса стилей...');
-        plainWeight   = zeros(targaSize, targaSize);
-        hillWeight    = zeros(targaSize, targaSize);
-        mountWeight   = zeros(targaSize, targaSize);
-        basinWeight   = zeros(targaSize, targaSize);
-        volcanicWeight = zeros(targaSize, targaSize);
-        for i = 1:numLayers
-            w = maskBlurred{i} ./ sumW;
-            switch layers(i).style
-                case 'plain',    plainWeight    = plainWeight + w;
-                case 'hill',     hillWeight     = hillWeight + w;
-                case 'mountain', mountWeight    = mountWeight + w;
-                case 'basin',    basinWeight    = basinWeight + w;
-                case 'volcanic', volcanicWeight = volcanicWeight + w;
+
+            % ----- Соседи и сигмы -----
+            neighborMaxDiff = zeros(1, numLayers);
+            for i = 1:numLayers
+                blurI = imgaussfilt(single(masksForBlur{i}), 5);
+                maxDiff = 0;
+                for j = 1:numLayers
+                    if i == j, continue; end
+                    blurJ = imgaussfilt(single(masksForBlur{j}), 5);
+                    if any(blurI(:) > 0.1 & blurJ(:) > 0.1)
+                        diffH = abs(heights(i) - heights(j));
+                        if diffH > maxDiff
+                            maxDiff = diffH;
+                        end
+                    end
+                end
+                neighborMaxDiff(i) = maxDiff;
             end
-        end
-    
-        % Шум стилей
-        waitbar(0.4, hWait, 'Шум стилей...');
-        plainNoise = generateFbmNoise(targaSize, 45, 4, 5) * 0.005;
-        hillNoise = generateFbmNoise(targaSize, 25, 4, 8) * 0.06;
-        ridgeSigma0 = 50 * (mapSize / BASE_MAP_SIZE);
-        ridgeWarp   = 10 * (mapSize / BASE_MAP_SIZE);
-        mountainNoise = zeros(targaSize, targaSize);
-        for d = 1:5
-            angle = rand() * pi;
-            mountainNoise = mountainNoise + generateDirectionalRidgeNoise(targaSize, ...
-                ridgeSigma0, ridgeWarp, 4, angle);
-        end
-        mountainNoise = mountainNoise / (max(abs(mountainNoise(:)))+1e-8) * 0.12;
-        basinNoise = -generateFbmNoise(targaSize, 35, 3, 6) * 0.04;
-        volcanicNoise = generateFbmNoise(targaSize, 30, 3, 5) * 0.02;
-    
-        styleNoise = plainNoise .* plainWeight ...
-                   + hillNoise  .* hillWeight ...
-                   + mountainNoise .* mountWeight ...
-                   + basinNoise .* basinWeight ...
-                   + volcanicNoise .* volcanicWeight;
-    
-        % Маска прохода
-        waitbar(0.5, hWait, 'Маска прохода...');
-        passRaw = double(passMask);
-        passBig = imresize(passRaw, [targaSize, targaSize], 'bilinear');
-        passBlurred = imgaussfilt(passBig, sigmaBase);
-        passBlurred = min(passBlurred, 1);
-    
-        % Карта рельефа для склонового шума
-        relief = zeros(targaSize, targaSize);
-        for i = 1:numLayers
-            wi = maskBlurred{i} ./ sumW;
-            for j = i+1:numLayers
-                wj = maskBlurred{j} ./ sumW;
-                relief = relief + wi .* wj * abs(layers(i).height - layers(j).height);
+
+            sigmaLayers = zeros(1, numLayers);
+            for i = 1:numLayers
+                if layers(i).autoSigma
+                    sigmaLayers(i) = sigmaBase + kSens * (neighborMaxDiff(i)^1.5) * 100;
+                else
+                    sigmaLayers(i) = layers(i).sigma;
+                end
             end
+
+            % Размытие масок
+            waitbar(0.1, hWait, 'Размытие масок...');
+            maskBlurred = cell(numLayers,1);
+            sumW = zeros(targaSize, targaSize, 'single');
+            for i = 1:numLayers
+                raw = single(masksForBlur{i});
+                rawBig = imresize(raw, [targaSize, targaSize], 'bilinear');
+                maskBlurred{i} = imgaussfilt(rawBig, sigmaLayers(i));
+                sumW = sumW + maskBlurred{i};
+            end
+            sumW = max(sumW, 1e-8);
+
+            baseHeight = zeros(targaSize, targaSize, 'single');
+            for i = 1:numLayers
+                baseHeight = baseHeight + maskBlurred{i} * single(layers(i).height);
+            end
+            baseHeight = baseHeight ./ sumW;
+
+            % Веса стилей
+            waitbar(0.3, hWait, 'Веса стилей...');
+            plainWeight    = zeros(targaSize, targaSize, 'single');
+            hillWeight     = zeros(targaSize, targaSize, 'single');
+            mountWeight    = zeros(targaSize, targaSize, 'single');
+            basinWeight    = zeros(targaSize, targaSize, 'single');
+            volcanicWeight = zeros(targaSize, targaSize, 'single');
+            desertWeight   = zeros(targaSize, targaSize, 'single');
+            desertRidgeWeight = zeros(targaSize, targaSize, 'single');
+            for i = 1:numLayers
+                w = maskBlurred{i} ./ sumW;
+                switch layers(i).style
+                    case 'plain',        plainWeight        = plainWeight + w;
+                    case 'hill',         hillWeight         = hillWeight + w;
+                    case 'mountain',     mountWeight        = mountWeight + w;
+                    case 'basin',        basinWeight        = basinWeight + w;
+                    case 'volcanic',     volcanicWeight     = volcanicWeight + w;
+                    case 'desert',       desertWeight       = desertWeight + w;
+                    case 'desert_ridge', desertRidgeWeight  = desertRidgeWeight + w;
+                end
+            end
+
+            % Шум стилей
+            waitbar(0.4, hWait, 'Шум стилей...');
+
+            % Равнина
+            plainNoise = generateFbmNoise(targaSize, 80, 3, 5) * single(0.50);
+
+            % Холмы
+            hillNoise = generateFbmNoise(targaSize, 120, 3, 5) * single(2.80) ...
+                      + generateFbmNoise(targaSize, 20, 2, 4) * single(0.05);
+
+            % Горы
+            ridgeSigma0 = 50 * (mapSize / BASE_MAP_SIZE);
+            ridgeWarp   = 10 * (mapSize / BASE_MAP_SIZE);
+            mountainNoise = zeros(targaSize, targaSize, 'single');
+            for d = 1:5
+                angle = rand() * pi;
+                mountainNoise = mountainNoise + generateDirectionalRidgeNoise(targaSize, ...
+                    ridgeSigma0, ridgeWarp, 4, angle);
+            end
+            mountainNoise = mountainNoise / (max(abs(mountainNoise(:)))+1e-8) * single(0.12);
+
+            % Низина
+            basinNoise = -generateFbmNoise(targaSize, 70, 3, 5) * single(0.12);
+
+            % Вулканическая равнина
+            volcanicNoise = generateFbmNoise(targaSize, 30, 3, 5) * single(0.02);
+
+            % --- Пустынные стили ---
+            desertAngle = 0;
+            ridgeAngle = 0;
+            for i = 1:numLayers
+                if strcmp(layers(i).style, 'desert') && desertAngle == 0
+                    desertAngle = layers(i).ridgeAngle;
+                end
+                if strcmp(layers(i).style, 'desert_ridge') && ridgeAngle == 0
+                    ridgeAngle = layers(i).ridgeAngle;
+                end
+            end
+
+            % Пустыня: низкие дюны (реже)
+            desertMinDist = targaSize * 0.06;
+            desertMaxPoints = 60;
+            desertNoise = generateDesertRidgeNoise(targaSize, ...
+                desertMinDist, desertMaxPoints, ...
+                targaSize*0.10, targaSize*0.20, ...   % длина
+                targaSize*0.04, targaSize*0.08, ...   % ширина
+                single(0.06), ...                      % амплитуда
+                desertAngle, 5);                       % угол ±5°
+
+            % Пустынные гребни: высокие дюны (ещё реже)
+            ridgeMinDist = targaSize * 0.12;
+            ridgeMaxPoints = 30;
+            desertRidgeNoise = generateDesertRidgeNoise(targaSize, ...
+                ridgeMinDist, ridgeMaxPoints, ...
+                targaSize*0.15, targaSize*0.25, ...   % длина
+                targaSize*0.08, targaSize*0.12, ...   % ширина
+                single(0.30), ...                      % амплитуда
+                ridgeAngle, 3);                        % угол ±3°
+
+            styleNoise = plainNoise .* plainWeight ...
+                       + hillNoise  .* hillWeight ...
+                       + mountainNoise .* mountWeight ...
+                       + basinNoise .* basinWeight ...
+                       + volcanicNoise .* volcanicWeight ...
+                       + desertNoise .* desertWeight ...
+                       + desertRidgeNoise .* desertRidgeWeight;
+
+            % Маска прохода
+            waitbar(0.5, hWait, 'Маска прохода...');
+            passRaw = single(passMask);
+            passBig = imresize(passRaw, [targaSize, targaSize], 'bilinear');
+            passBlurred = imgaussfilt(passBig, sigmaBase);
+            passBlurred = min(passBlurred, 1);
+
+            % Карта рельефа для склонового шума
+            relief = zeros(targaSize, targaSize, 'single');
+            for i = 1:numLayers
+                wi = maskBlurred{i} ./ sumW;
+                for j = i+1:numLayers
+                    wj = maskBlurred{j} ./ sumW;
+                    relief = relief + wi .* wj * abs(layers(i).height - layers(j).height);
+                end
+            end
+            relief = relief / (max(relief(:)) + 1e-8);
+
+            % Склоновый шум
+            waitbar(0.6, hWait, 'Склоновый шум...');
+            [gx, gy] = gradient(baseHeight);
+            slope = sqrt(gx.^2 + gy.^2);
+            slope = slope / (max(slope(:)) + 1e-8);
+
+            slopeRidge = zeros(targaSize, targaSize, 'single');
+            for d = 1:4
+                angle = rand() * pi;
+                slopeRidge = slopeRidge + generateDirectionalRidgeNoise(targaSize, ...
+                    ridgeSigma0*0.8, ridgeWarp*0.8, 3, angle);
+            end
+            slopeRidge = slopeRidge / (max(abs(slopeRidge(:)))+1e-8);
+
+            slopeSuppression = 1 - 0.2 * (slope.^2);
+            slopeNoise = slopeRidge .* slope * single(0.32) .* single(ridgeStrength) .* relief .* slopeSuppression;
+            slopeNoise = slopeNoise .* (1 - passBlurred);
+
+            % Сборка
+            waitbar(0.8, hWait, 'Сборка...');
+            finalHeight = baseHeight + styleNoise + slopeNoise;
+            finalHeight = max(0, min(1, finalHeight));
+            finalHeight = imgaussfilt(finalHeight, 0.4);
+
+            waitbar(0.95, hWait, 'Сохранение...');
+            gray = uint8(finalHeight * 255);
+            rgba = cat(3, gray, gray, gray, 255*ones(size(gray),'uint8'));
+
+            waitbar(1, hWait, 'Готово');
+            pause(0.2);
+            close(hWait);
+            hWait = [];
+
+            [file, path] = uiputfile('*.tga','Сохранить Targa-файл');
+            if isequal(file,0), return; end
+            write_tga32(fullfile(path, file), rgba);
+            msgbox(sprintf('Targa сохранён.\nРазмер: %dx%d\nИгровой размер: %d\nMax Height: %d',...
+                   targaSize, targaSize, mapSize, maxH), 'Успех');
+        catch ME
+            if ~isempty(hWait) && ishandle(hWait)
+                close(hWait);
+            end
+            errordlg(['Ошибка генерации: ' ME.message], 'Ошибка');
         end
-        relief = relief / (max(relief(:)) + 1e-8);
-    
-        % Склоновый шум
-        waitbar(0.6, hWait, 'Склоновый шум...');
-        [gx, gy] = gradient(baseHeight);
-        slope = sqrt(gx.^2 + gy.^2);
-        slope = slope / (max(slope(:)) + 1e-8);
-    
-        slopeRidge = zeros(targaSize, targaSize);
-        for d = 1:4
-            angle = rand() * pi;
-            slopeRidge = slopeRidge + generateDirectionalRidgeNoise(targaSize, ...
-                ridgeSigma0*0.8, ridgeWarp*0.8, 3, angle);
-        end
-        slopeRidge = slopeRidge / (max(abs(slopeRidge(:)))+1e-8);
-    
-        slopeSuppression = 1 - 0.2 * (slope.^2);
-        slopeNoise = slopeRidge .* slope * 0.32 .* ridgeStrength .* relief .* slopeSuppression;
-        slopeNoise = slopeNoise .* (1 - passBlurred);
-    
-        % Сборка
-        waitbar(0.8, hWait, 'Сборка...');
-        finalHeight = baseHeight + styleNoise + slopeNoise;
-        finalHeight = max(0, min(1, finalHeight));
-        finalHeight = imgaussfilt(finalHeight, 0.4);
-    
-        waitbar(0.95, hWait, 'Сохранение...');
-        gray = uint8(finalHeight * 255);
-        rgba = cat(3, gray, gray, gray, 255*ones(size(gray),'uint8'));
-    
-        waitbar(1, hWait, 'Готово');
-        pause(0.2);
-        close(hWait);
-    
-        [file, path] = uiputfile('*.tga','Сохранить Targa-файл');
-        if isequal(file,0), return; end
-        write_tga32(fullfile(path, file), rgba);
-        msgbox(sprintf('Targa сохранён.\nРазмер: %dx%d\nИгровой размер: %d\nMax Height: %d',...
-               targaSize, targaSize, mapSize, maxH), 'Успех');
     end
 
+    % ========== генераторы шума (single) ==========
     function noise = generateDirectionalRidgeNoise(sz, sigma0, warpAmp, octaves, angle)
-        noise = zeros(sz, sz);
+        noise = zeros(sz, sz, 'single');
         for oct = 1:octaves
-            raw = randn(sz, sz);
+            raw = randn(sz, sz, 'single');
             sigma = sigma0 / oct;
             [dx, dy] = meshgrid(-2*ceil(sigma):2*ceil(sigma), -2*ceil(sigma):2*ceil(sigma));
             xr = dx*cos(angle) - dy*sin(angle);
@@ -624,31 +777,172 @@ function terrain_editor_gui()
             noise = noise + filtered * (0.5^(oct-1));
         end
         if warpAmp > 0
-            dx = imgaussfilt(randn(sz,sz), sigma0/2) * warpAmp;
-            dy = imgaussfilt(randn(sz,sz), sigma0/2) * warpAmp;
-            [X, Y] = meshgrid(1:sz, 1:sz);
+            dx = imgaussfilt(randn(sz,sz,'single'), sigma0/2) * warpAmp;
+            dy = imgaussfilt(randn(sz,sz,'single'), sigma0/2) * warpAmp;
+            [X, Y] = meshgrid(single(1:sz), single(1:sz));
             Xw = X + dx; Yw = Y + dy;
             noise = interp2(X, Y, noise, Xw, Yw, 'cubic', 0);
         end
         noise = abs(noise);
     end
 
-    function noise = generateFbmNoise(sz, sigma0, octaves, warpAmp)
-        noise = zeros(sz, sz);
+    function noise = generateDirectionalSineNoise(sz, sigma0, warpAmp, octaves, angle)
+        noise = zeros(sz, sz, 'single');
         for oct = 1:octaves
-            raw = randn(sz, sz);
+            raw = randn(sz, sz, 'single');
+            sigma = sigma0 / oct;
+            [dx, dy] = meshgrid(-2*ceil(sigma):2*ceil(sigma), -2*ceil(sigma):2*ceil(sigma));
+            xr = dx*cos(angle) - dy*sin(angle);
+            yr = dx*sin(angle) + dy*cos(angle);
+            kernel = exp(-(xr.^2)/(2*(sigma*2)^2) - (yr.^2)/(2*sigma^2));
+            kernel = kernel / sum(kernel(:));
+            filtered = conv2(raw, kernel, 'same');
+            noise = noise + filtered * (0.5^(oct-1));
+        end
+        if warpAmp > 0
+            dx = imgaussfilt(randn(sz,sz,'single'), sigma0/2) * warpAmp;
+            dy = imgaussfilt(randn(sz,sz,'single'), sigma0/2) * warpAmp;
+            [X, Y] = meshgrid(single(1:sz), single(1:sz));
+            Xw = X + dx; Yw = Y + dy;
+            noise = interp2(X, Y, noise, Xw, Yw, 'cubic', 0);
+        end
+    end
+
+    function noise = generateFbmNoise(sz, sigma0, octaves, warpAmp)
+        noise = zeros(sz, sz, 'single');
+        for oct = 1:octaves
+            raw = randn(sz, sz, 'single');
             sigma = sigma0 / oct;
             filtered = imgaussfilt(raw, sigma);
             noise = noise + filtered * (0.5^(oct-1));
         end
         if warpAmp > 0
-            dx = imgaussfilt(randn(sz,sz), sigma0/2) * warpAmp;
-            dy = imgaussfilt(randn(sz,sz), sigma0/2) * warpAmp;
-            [X, Y] = meshgrid(1:sz, 1:sz);
+            dx = imgaussfilt(randn(sz,sz,'single'), sigma0/2) * warpAmp;
+            dy = imgaussfilt(randn(sz,sz,'single'), sigma0/2) * warpAmp;
+            [X, Y] = meshgrid(single(1:sz), single(1:sz));
             Xw = X + dx; Yw = Y + dy;
             noise = interp2(X, Y, noise, Xw, Yw, 'cubic', 0);
         end
         noise = noise / (max(abs(noise(:))) + 1e-8);
+    end
+
+    function noise = generateDesertRidgeNoise(sz, minDist, maxPoints, minLength, maxLength, minWidth, maxWidth, amplitude, baseAngleDeg, angleDeviationDeg)
+        % Генерация песчаных дюн методом Пуассона с ограничением количества
+        points = poissonDisk(sz, minDist);
+        nPoints = size(points, 1);
+        if nPoints > maxPoints
+            idx = randperm(nPoints, maxPoints);
+            points = points(idx, :);
+            nPoints = maxPoints;
+        end
+
+        noise = zeros(sz, sz, 'single');
+        [X, Y] = meshgrid(single(1:sz), single(1:sz));
+
+        modulationAmplitude = amplitude * single(0.35);
+
+        for k = 1:nPoints
+            cx = single(points(k,1));
+            cy = single(points(k,2));
+
+            L = single(minLength + rand() * (maxLength - minLength));
+            W = single(minWidth  + rand() * (maxWidth  - minWidth));
+
+            angleDev = (rand()*2 - 1) * angleDeviationDeg;
+            ang = baseAngleDeg + angleDev;
+            angleRad = single(ang * pi / 180);
+            cosA = cos(angleRad);
+            sinA = sin(angleRad);
+
+            lambda = L * single(0.6 + 0.4 * rand());
+            A_sin  = W * single(0.01 + 0.05 * rand());
+            lambda_mod = L * single(0.8 + 0.4 * rand());
+            phase = single(rand() * 2 * pi);
+
+            dx = X - cx;
+            dy = Y - cy;
+            u = dx * cosA + dy * sinA;
+            v_perp = dx * (-sinA) + dy * cosA;
+
+            v_center = A_sin * sin(2 * pi * u / lambda);
+            v_curved = v_perp - v_center;
+
+            sigma_gentle = W * single(0.4);
+            sigma_steep  = W * single(0.3);
+            widthProfile = zeros(size(v_curved), 'single');
+            pos = v_curved >= 0;
+            neg = v_curved < 0;
+            widthProfile(pos) = exp(-v_curved(pos) / sigma_gentle);
+            widthProfile(neg) = exp(v_curved(neg) / sigma_steep);
+
+            baseAmp = amplitude * single(0.8 + 0.4 * rand());
+            heightMap = baseAmp + modulationAmplitude * cos(2 * pi * u / lambda_mod + phase);
+            lengthProfile = exp(- (u.^2) / (2 * (L/2)^2));
+
+            ridge = heightMap .* widthProfile .* lengthProfile;
+            noise = noise + ridge;
+        end
+
+        noise = amplitude * tanh(noise / amplitude);
+    end
+
+    function pts = poissonDisk(sz, r)
+        % Реализация алгоритма выборки Пуассона (Bridson)
+        cellSize = r / sqrt(2);
+        cols = ceil(sz / cellSize) + 1;
+        rows = ceil(sz / cellSize) + 1;
+        grid = -ones(rows, cols);
+        pts = zeros(0,2);
+        active = [];
+
+        p = [rand()*sz, rand()*sz];
+        pts = [pts; p];
+        active = [active; 1];
+        col = floor(p(1)/cellSize) + 1;
+        row = floor(p(2)/cellSize) + 1;
+        grid(row, col) = 1;
+
+        maxAttempts = 30;
+        while ~isempty(active)
+            idx = randi(length(active));
+            activeIdx = active(idx);
+            p = pts(activeIdx, :);
+            found = false;
+            for attempt = 1:maxAttempts
+                angle = 2*pi*rand();
+                radius = r * (1 + rand());
+                newX = p(1) + radius*cos(angle);
+                newY = p(2) + radius*sin(angle);
+                if newX < 0 || newX >= sz || newY < 0 || newY >= sz
+                    continue;
+                end
+                col = floor(newX/cellSize) + 1;
+                row = floor(newY/cellSize) + 1;
+                ok = true;
+                for i = max(1,row-2):min(rows,row+2)
+                    for j = max(1,col-2):min(cols,col+2)
+                        if grid(i,j) ~= -1
+                            p2 = pts(grid(i,j), :);
+                            if sqrt((newX-p2(1))^2 + (newY-p2(2))^2) < r
+                                ok = false;
+                                break;
+                            end
+                        end
+                    end
+                    if ~ok, break; end
+                end
+                if ok
+                    pts = [pts; [newX, newY]];
+                    active = [active; size(pts,1)];
+                    grid(row, col) = size(pts,1);
+                    found = true;
+                    break;
+                end
+            end
+            if ~found
+                active(idx) = [];
+            end
+        end
     end
 
     function closeFig(~,~)
@@ -656,6 +950,7 @@ function terrain_editor_gui()
     end
 end
 
+% ========== Запись TGA (исправленная, быстрая) ==========
 function write_tga32(filename, rgba)
     [height, width, ~] = size(rgba);
     header = zeros(1,18,'uint8');
@@ -668,17 +963,14 @@ function write_tga32(filename, rgba)
     header(17) = 32;
     header(18) = 8;
 
-    data = zeros(width*height*4, 1, 'uint8');
-    idx = 1;
-    for y = height:-1:1
-        for x = 1:width
-            data(idx)   = rgba(y,x,3);
-            data(idx+1) = rgba(y,x,2);
-            data(idx+2) = rgba(y,x,1);
-            data(idx+3) = rgba(y,x,4);
-            idx = idx + 4;
-        end
-    end
+    % Переворачиваем строки (TGA хранит снизу вверх) и меняем каналы на BGR
+    bgr = rgba(end:-1:1, :, [3 2 1 4]);
+    % Переставляем размерности, чтобы получить порядок пикселей: x, y, канал
+    bgr_perm = permute(bgr, [2 1 3]);
+    % Переставляем каналы на первую позицию, чтобы затем развернуть в правильном порядке B,G,R,A
+    data = permute(bgr_perm, [3 1 2]);
+    data = data(:);   % теперь каждые 4 элемента соответствуют одному пикселю
+
     fid = fopen(filename, 'w', 'l');
     if fid == -1, error('Cannot create file %s', filename); end
     fwrite(fid, header, 'uint8');
