@@ -1,8 +1,13 @@
 function terrain_editor_gui()
-    % TERRAIN_EDITOR_GUI  Редактор ландшафта на основе слоёв (оптимизирован)
-    %   - Использование одинарной точности (single) для снижения памяти и ускорения.
+    % TERRAIN_EDITOR_GUI  Редактор ландшафта на основе слоёв (оптимизирован, масштабируемый)
+    %   - Масштабирование всех размеров к игровым клеткам.
     %   - Быстрая и корректная запись TGA.
-    %   - Все функции сохранены: слои, стили, симметрия, линии симметрии, дюны Пуассона.
+    %   - Симметрия кисти с отображением осей.
+    %   - Слои, стили, дюны Пуассона, проходы, извилистые границы.
+    %   - Количество дюн пропорционально площади карты (для карты 64: пустыня 60, гребни 30).
+    %   - Первый слой называется "Слой 1".
+    %   - Глобальный базовый ландшафт с амплитудой 0.1 и галочкой.
+    %   - Стиль "Суперплоскость" – абсолютно ровная поверхность, но глобальный ландшафт действует.
 
     MINIMAP_SIZE  = 256;
     MAP_SIZES     = [16,32,48,64,80,96,112,128];
@@ -18,6 +23,7 @@ function terrain_editor_gui()
         'Вулканическая равнина', 'volcanic',     [0.3 0.3 0.3];
         'Пустыня',               'desert',       [0.9 0.8 0.4];
         'Пустынные гребни',      'desert_ridge', [0.8 0.6 0.2];
+        'Суперплоскость',        'superflat',    [0.8 0.8 0.8];
         };
     styleNames   = styles(:,1);
     styleIds     = styles(:,2);
@@ -29,7 +35,7 @@ function terrain_editor_gui()
         'mask', false(MINIMAP_SIZE, MINIMAP_SIZE), ...
         'height', 0.5, ...
         'style', 'plain', ...
-        'name', 'Равнина', ...
+        'name', 'Слой 1', ...
         'color', styleColors(3,:), ...
         'autoSigma', true, ...
         'sigma', 1, ...
@@ -43,7 +49,6 @@ function terrain_editor_gui()
     symmetryX = false;
     symmetryY = false;
 
-    % Предварительная координатная сетка для рисования (single)
     [brushX, brushY] = meshgrid(single(1:MINIMAP_SIZE), single(1:MINIMAP_SIZE));
 
     fig = figure('Name','Редактор ландшафта (слои)','NumberTitle','off',...
@@ -66,7 +71,6 @@ function terrain_editor_gui()
     circleH = plot(ax, CENTER + CENTER*cos(theta), CENTER + CENTER*sin(theta), ...
                    'Color',[1 1 1 0.6],'LineWidth',1.5,'LineStyle','--');
 
-    % Линии симметрии
     symXLine = plot(ax, [CENTER, CENTER], [1, MINIMAP_SIZE], ...
                     'Color', [1 0.5 0 0.7], 'LineWidth', 1.5, 'LineStyle', ':', ...
                     'Visible', 'off');
@@ -186,23 +190,26 @@ function terrain_editor_gui()
         'String','Извилистые границы','Value',1,...
         'Position',[200, yPos-440, 130,20]);
 
+    globalNoiseCheck = uicontrol('Parent',toolPanel,'Style','checkbox',...
+        'String','Базовый ландшафт','Value',1,...
+        'Position',[200, yPos-465, 130,20]);
+
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
         'String','Сгенерировать TGA',...
-        'Position',[200, yPos-475, 150,30],...
+        'Position',[200, yPos-500, 150,30],...
         'BackgroundColor',[0.7,1,0.7],...
         'Callback',@(~,~) generateTGA());
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
         'String','Очистить всё',...
-        'Position',[200, yPos-515, 70,30],...
+        'Position',[200, yPos-540, 70,30],...
         'BackgroundColor',[1,0.8,0.8],...
         'Callback',@(~,~) clearAll());
     uicontrol('Parent',toolPanel,'Style','pushbutton',...
         'String','Очистить проход',...
-        'Position',[280, yPos-515, 100,30],...
+        'Position',[280, yPos-540, 100,30],...
         'BackgroundColor',[0.8,0.9,1],...
         'Callback',@(~,~) clearPassMask());
 
-    % Симметрия
     uicontrol('Parent',toolPanel,'Style','text',...
         'String','Симметрия:','Position',[200, yPos-20, 100,15]);
     symmetryXCheck = uicontrol('Parent',toolPanel,'Style','checkbox',...
@@ -519,8 +526,46 @@ function terrain_editor_gui()
             if isnan(ridgeStrength), ridgeStrength = 1; end
             ridgeStrength = max(0, min(1, ridgeStrength));
             borderNoise = get(borderNoiseCheck,'Value');
+            globalNoiseEnabled = get(globalNoiseCheck,'Value');
 
             hWait = waitbar(0, 'Генерация ландшафта...', 'Name', 'Генератор');
+
+            pixelsPerCell = targaSize / mapSize;
+
+            plainSigmaCells = 80 / 24;
+            hillBaseSigmaCells = 120 / 24;
+            hillDetailSigmaCells = 20 / 24;
+            ridgeSigmaCells = 50 / 24;
+            ridgeWarpCells = 10 / 24;
+            basinSigmaCells = 70 / 24;
+            volcanicSigmaCells = 30 / 24;
+            desertBaseSigmaCells = 80 / 24;
+            desertDirectionSigmaCells = 90 / 24;
+            desertRidgeMinLenCells = 10;
+            desertRidgeMaxLenCells = 16;
+            desertRidgeMinWidCells = 5;
+            desertRidgeMaxWidCells = 8;
+            desertMinDistCells = 4;
+            ridgeMinDistCells = 8;
+
+            plainSigma = plainSigmaCells * pixelsPerCell;
+            hillBaseSigma = hillBaseSigmaCells * pixelsPerCell;
+            hillDetailSigma = hillDetailSigmaCells * pixelsPerCell;
+            ridgeSigma = ridgeSigmaCells * pixelsPerCell;
+            ridgeWarp = ridgeWarpCells * pixelsPerCell;
+            basinSigma = basinSigmaCells * pixelsPerCell;
+            volcanicSigma = volcanicSigmaCells * pixelsPerCell;
+            desertBaseSigma = desertBaseSigmaCells * pixelsPerCell;
+            desertDirectionSigma = desertDirectionSigmaCells * pixelsPerCell;
+            desertRidgeMinLen = desertRidgeMinLenCells * pixelsPerCell;
+            desertRidgeMaxLen = desertRidgeMaxLenCells * pixelsPerCell;
+            desertRidgeMinWid = desertRidgeMinWidCells * pixelsPerCell;
+            desertRidgeMaxWid = desertRidgeMaxWidCells * pixelsPerCell;
+            desertMinDist = desertMinDistCells * pixelsPerCell;
+            ridgeMinDist = ridgeMinDistCells * pixelsPerCell;
+
+            desertMaxPoints = round((mapSize / 64)^2 * 60);
+            ridgeMaxPoints  = round((mapSize / 64)^2 * 30);
 
             numLayers = numel(layers);
             heights = [layers.height];
@@ -609,6 +654,24 @@ function terrain_editor_gui()
             end
             baseHeight = baseHeight ./ sumW;
 
+            % Маска суперплоскости
+            superflatMask = zeros(targaSize, targaSize, 'single');
+            for i = 1:numLayers
+                if strcmp(layers(i).style, 'superflat')
+                    superflatMask = superflatMask + maskBlurred{i} ./ sumW;
+                end
+            end
+            superflatMask = min(superflatMask, 1);
+
+            % Глобальный базовый ландшафт (привязка к клеткам)
+            if globalNoiseEnabled
+                globalSigmaCells = 12;   % длина волны в игровых клетках
+                globalSigma = globalSigmaCells * pixelsPerCell;
+                globalNoise = generateFbmNoise(targaSize, globalSigma, 3, 5) * single(0.1);
+                baseHeight = baseHeight + globalNoise;
+                baseHeight = max(0, min(1, baseHeight));
+            end
+
             % Веса стилей
             waitbar(0.3, hWait, 'Веса стилей...');
             plainWeight    = zeros(targaSize, targaSize, 'single');
@@ -618,6 +681,7 @@ function terrain_editor_gui()
             volcanicWeight = zeros(targaSize, targaSize, 'single');
             desertWeight   = zeros(targaSize, targaSize, 'single');
             desertRidgeWeight = zeros(targaSize, targaSize, 'single');
+            superflatWeight = zeros(targaSize, targaSize, 'single');
             for i = 1:numLayers
                 w = maskBlurred{i} ./ sumW;
                 switch layers(i).style
@@ -628,37 +692,26 @@ function terrain_editor_gui()
                     case 'volcanic',     volcanicWeight     = volcanicWeight + w;
                     case 'desert',       desertWeight       = desertWeight + w;
                     case 'desert_ridge', desertRidgeWeight  = desertRidgeWeight + w;
+                    case 'superflat',    superflatWeight    = superflatWeight + w;
                 end
             end
 
             % Шум стилей
             waitbar(0.4, hWait, 'Шум стилей...');
 
-            % Равнина
-            plainNoise = generateFbmNoise(targaSize, 80, 3, 5) * single(0.50);
-
-            % Холмы
-            hillNoise = generateFbmNoise(targaSize, 120, 3, 5) * single(2.80) ...
-                      + generateFbmNoise(targaSize, 20, 2, 4) * single(0.05);
-
-            % Горы
-            ridgeSigma0 = 50 * (mapSize / BASE_MAP_SIZE);
-            ridgeWarp   = 10 * (mapSize / BASE_MAP_SIZE);
+            plainNoise = generateFbmNoise(targaSize, plainSigma, 3, 5) * single(0.50);
+            hillNoise = generateFbmNoise(targaSize, hillBaseSigma, 3, 5) * single(2.80) ...
+                      + generateFbmNoise(targaSize, hillDetailSigma, 2, 4) * single(0.05);
             mountainNoise = zeros(targaSize, targaSize, 'single');
             for d = 1:5
                 angle = rand() * pi;
                 mountainNoise = mountainNoise + generateDirectionalRidgeNoise(targaSize, ...
-                    ridgeSigma0, ridgeWarp, 4, angle);
+                    ridgeSigma, ridgeWarp, 4, angle);
             end
             mountainNoise = mountainNoise / (max(abs(mountainNoise(:)))+1e-8) * single(0.12);
+            basinNoise = -generateFbmNoise(targaSize, basinSigma, 3, 5) * single(0.12);
+            volcanicNoise = generateFbmNoise(targaSize, volcanicSigma, 3, 5) * single(0.02);
 
-            % Низина
-            basinNoise = -generateFbmNoise(targaSize, 70, 3, 5) * single(0.12);
-
-            % Вулканическая равнина
-            volcanicNoise = generateFbmNoise(targaSize, 30, 3, 5) * single(0.02);
-
-            % --- Пустынные стили ---
             desertAngle = 0;
             ridgeAngle = 0;
             for i = 1:numLayers
@@ -670,25 +723,16 @@ function terrain_editor_gui()
                 end
             end
 
-            % Пустыня: низкие дюны (реже)
-            desertMinDist = targaSize * 0.06;
-            desertMaxPoints = 60;
             desertNoise = generateDesertRidgeNoise(targaSize, ...
                 desertMinDist, desertMaxPoints, ...
-                targaSize*0.10, targaSize*0.20, ...   % длина
-                targaSize*0.04, targaSize*0.08, ...   % ширина
-                single(0.06), ...                      % амплитуда
-                desertAngle, 5);                       % угол ±5°
-
-            % Пустынные гребни: высокие дюны (ещё реже)
-            ridgeMinDist = targaSize * 0.12;
-            ridgeMaxPoints = 30;
+                desertRidgeMinLen, desertRidgeMaxLen, ...
+                desertRidgeMinWid, desertRidgeMaxWid, ...
+                single(0.06), desertAngle, 5);
             desertRidgeNoise = generateDesertRidgeNoise(targaSize, ...
                 ridgeMinDist, ridgeMaxPoints, ...
-                targaSize*0.15, targaSize*0.25, ...   % длина
-                targaSize*0.08, targaSize*0.12, ...   % ширина
-                single(0.30), ...                      % амплитуда
-                ridgeAngle, 3);                        % угол ±3°
+                desertRidgeMinLen, desertRidgeMaxLen, ...
+                desertRidgeMinWid, desertRidgeMaxWid, ...
+                single(0.30), ridgeAngle, 3);
 
             styleNoise = plainNoise .* plainWeight ...
                        + hillNoise  .* hillWeight ...
@@ -697,6 +741,8 @@ function terrain_editor_gui()
                        + volcanicNoise .* volcanicWeight ...
                        + desertNoise .* desertWeight ...
                        + desertRidgeNoise .* desertRidgeWeight;
+            % Подавляем стилевой шум в суперплоскости
+            styleNoise = styleNoise .* (1 - superflatMask);
 
             % Маска прохода
             waitbar(0.5, hWait, 'Маска прохода...');
@@ -705,7 +751,6 @@ function terrain_editor_gui()
             passBlurred = imgaussfilt(passBig, sigmaBase);
             passBlurred = min(passBlurred, 1);
 
-            % Карта рельефа для склонового шума
             relief = zeros(targaSize, targaSize, 'single');
             for i = 1:numLayers
                 wi = maskBlurred{i} ./ sumW;
@@ -716,7 +761,6 @@ function terrain_editor_gui()
             end
             relief = relief / (max(relief(:)) + 1e-8);
 
-            % Склоновый шум
             waitbar(0.6, hWait, 'Склоновый шум...');
             [gx, gy] = gradient(baseHeight);
             slope = sqrt(gx.^2 + gy.^2);
@@ -726,13 +770,14 @@ function terrain_editor_gui()
             for d = 1:4
                 angle = rand() * pi;
                 slopeRidge = slopeRidge + generateDirectionalRidgeNoise(targaSize, ...
-                    ridgeSigma0*0.8, ridgeWarp*0.8, 3, angle);
+                    ridgeSigma*0.8, ridgeWarp*0.8, 3, angle);
             end
             slopeRidge = slopeRidge / (max(abs(slopeRidge(:)))+1e-8);
 
             slopeSuppression = 1 - 0.2 * (slope.^2);
             slopeNoise = slopeRidge .* slope * single(0.32) .* single(ridgeStrength) .* relief .* slopeSuppression;
             slopeNoise = slopeNoise .* (1 - passBlurred);
+            slopeNoise = slopeNoise .* (1 - superflatMask);
 
             % Сборка
             waitbar(0.8, hWait, 'Сборка...');
@@ -827,7 +872,6 @@ function terrain_editor_gui()
     end
 
     function noise = generateDesertRidgeNoise(sz, minDist, maxPoints, minLength, maxLength, minWidth, maxWidth, amplitude, baseAngleDeg, angleDeviationDeg)
-        % Генерация песчаных дюн методом Пуассона с ограничением количества
         points = poissonDisk(sz, minDist);
         nPoints = size(points, 1);
         if nPoints > maxPoints
@@ -887,7 +931,6 @@ function terrain_editor_gui()
     end
 
     function pts = poissonDisk(sz, r)
-        % Реализация алгоритма выборки Пуассона (Bridson)
         cellSize = r / sqrt(2);
         cols = ceil(sz / cellSize) + 1;
         rows = ceil(sz / cellSize) + 1;
@@ -950,7 +993,7 @@ function terrain_editor_gui()
     end
 end
 
-% ========== Запись TGA (исправленная, быстрая) ==========
+% ========== Запись TGA (быстрая, векторизованная) ==========
 function write_tga32(filename, rgba)
     [height, width, ~] = size(rgba);
     header = zeros(1,18,'uint8');
@@ -963,13 +1006,9 @@ function write_tga32(filename, rgba)
     header(17) = 32;
     header(18) = 8;
 
-    % Переворачиваем строки (TGA хранит снизу вверх) и меняем каналы на BGR
     bgr = rgba(end:-1:1, :, [3 2 1 4]);
-    % Переставляем размерности, чтобы получить порядок пикселей: x, y, канал
-    bgr_perm = permute(bgr, [2 1 3]);
-    % Переставляем каналы на первую позицию, чтобы затем развернуть в правильном порядке B,G,R,A
-    data = permute(bgr_perm, [3 1 2]);
-    data = data(:);   % теперь каждые 4 элемента соответствуют одному пикселю
+    data = permute(bgr, [3 2 1]);
+    data = data(:);
 
     fid = fopen(filename, 'w', 'l');
     if fid == -1, error('Cannot create file %s', filename); end

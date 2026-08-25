@@ -1620,7 +1620,7 @@ function toggleResourceMode()
     end
 end
 
-function addResourcePoint(~, event)
+    function addResourcePoint(~, event)
     if ~resourceMode
         return;
     end
@@ -1637,75 +1637,154 @@ function addResourcePoint(~, event)
     x = max(0, min(mapSize, x));
     y = max(0, min(mapSize, y));
     
-    uniquePoints = [];
-    uniquePoints = addUniqueResourceToList(uniquePoints, x, y);
+    fprintf('========== addResourcePoint ==========\n');
+    fprintf('Клик: (%d, %d)\n', x, y);
+    fprintf('Размер залежи (resourceSize): %d\n', resourceSize);
+    fprintf('Сборщиков (resourceGatherers): %d\n', resourceGatherers);
+    fprintf('Текущая группа ресурсов: %d (%s)\n', resourceCurrentGroupIndex, resourceGroups{resourceCurrentGroupIndex});
     
-    if stepSymmetryEnabled
-        % Пошаговая симметрия: одна копия как композиция отражений
-        curX = x; curY = y;
-        if symXEnabled, curX = mapSize - curX; end
-        if symYEnabled, curY = mapSize - curY; end
-        if symDiag1Enabled, tmp = curX; curX = curY; curY = tmp; end
-        if symDiag2Enabled, tmp = curX; curX = mapSize - curY; curY = mapSize - tmp; end
-        if ~(curX == x && curY == y)
-            uniquePoints = addUniqueResourceToList(uniquePoints, curX, curY);
-        end
-    else
-        if symXEnabled
-            symX = mapSize - x;
-            uniquePoints = addUniqueResourceToList(uniquePoints, symX, y);
-        end
-        if symYEnabled
-            symY = mapSize - y;
-            uniquePoints = addUniqueResourceToList(uniquePoints, x, symY);
-        end
-        if symXEnabled && symYEnabled
-            symX = mapSize - x;
-            symY = mapSize - y;
-            uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
-        end
-        if symDiag1Enabled
-            uniquePoints = addUniqueResourceToList(uniquePoints, y, x);
-        end
-        if symDiag2Enabled
-            symX = mapSize - y;
-            symY = mapSize - x;
-            uniquePoints = addUniqueResourceToList(uniquePoints, symX, symY);
-        end
-        if symDiag1Enabled && symDiag2Enabled
-            uniquePoints = addUniqueResourceToList(uniquePoints, mapSize-x, mapSize-y);
-        end
-        if symXEnabled && symYEnabled && symDiag1Enabled && symDiag2Enabled
-            uniquePoints = addUniqueResourceToList(uniquePoints, mapSize-y, x);
-            uniquePoints = addUniqueResourceToList(uniquePoints, y, mapSize-x);
+    % Получаем размеры залежи для текущего resourceSize
+    resourceData = getResourceData(resourceSize);
+    pw = resourceData.patchWidth;   % ширина залежи
+    ph = resourceData.patchHeight;  % высота залежи
+    fprintf('patchWidth = %d, patchHeight = %d\n', pw, ph);
+    
+    % Центр исходной залежи в редакторных координатах (не масштабированных)
+    cx = x + pw / 2;
+    cy = y + ph / 2;
+    fprintf('Центр исходной залежи: (%.2f, %.2f)\n', cx, cy);
+    
+    % Вспомогательная функция: добавить точку по центру
+    % Возвращает обновлённый список uniquePoints
+    function updated = addFromCenter(pts, cx_sym, cy_sym, label)
+        newX = cx_sym - pw / 2;
+        newY = cy_sym - ph / 2;
+        newX = round(newX);
+        newY = round(newY);
+        fprintf('  %s: центр (%.2f, %.2f) -> привязка (%d, %d)\n', label, cx_sym, cy_sym, newX, newY);
+        if newX >= 0 && newX <= mapSize && newY >= 0 && newY <= mapSize
+            updated = addUniqueResourceToList(pts, newX, newY);
+            if size(updated,1) > size(pts,1)
+                fprintf('    -> точка добавлена\n');
+            else
+                fprintf('    -> точка уже существует (пропущена)\n');
+            end
+        else
+            fprintf('    -> точка за пределами карты (пропущена)\n');
+            updated = pts;
         end
     end
     
-    if rotationSymmetryEnabled && playerCount >= 2
-        center = mapSize/2;
-        dx = x - center;
-        dy = y - center;
-        angle = 2 * pi / playerCount;
-        
-        for k = 1:(playerCount - 1)
-            rotAngle = k * angle;
-            newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
-            newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
-            newX = round(center + newDx);
-            newY = round(center + newDy);
+    uniquePoints = [];
+    % Добавляем исходную точку (центр)
+    uniquePoints = addFromCenter(uniquePoints, cx, cy, 'Исходная');
+    
+    fprintf('Симметрии: X=%d, Y=%d, Diag1=%d, Diag2=%d, Step=%d, Rot=%d (кол-во игроков=%d)\n', ...
+            symXEnabled, symYEnabled, symDiag1Enabled, symDiag2Enabled, stepSymmetryEnabled, rotationSymmetryEnabled, playerCount);
+    
+    % ----- Пошаговая симметрия -----
+    if stepSymmetryEnabled
+        fprintf('Пошаговая симметрия:\n');
+        curCx = cx;
+        curCy = cy;
+        if symXEnabled
+            curCx = mapSize - curCx;
+            fprintf('  X: curCx = %.2f\n', curCx);
+        end
+        if symYEnabled
+            curCy = mapSize - curCy;
+            fprintf('  Y: curCy = %.2f\n', curCy);
+        end
+        if symDiag1Enabled
+            tmp = curCx;
+            curCx = curCy;
+            curCy = tmp;
+            fprintf('  Diag1: swap -> (%.2f, %.2f)\n', curCx, curCy);
+        end
+        if symDiag2Enabled
+            tmp = curCx;
+            curCx = mapSize - curCy;
+            curCy = mapSize - tmp;
+            fprintf('  Diag2: (%.2f, %.2f)\n', curCx, curCy);
+        end
+        if ~(round(curCx) == round(cx) && round(curCy) == round(cy))
+            uniquePoints = addFromCenter(uniquePoints, curCx, curCy, 'Пошаговая');
+        else
+            fprintf('  Пошаговая дала ту же точку, пропущено\n');
+        end
+    else
+        % ----- Обычные оси симметрии (все комбинации) -----
+        axes = [symXEnabled, symYEnabled, symDiag1Enabled, symDiag2Enabled];
+        fprintf('Обычные оси: перебор комбинаций\n');
+        for mask = 1:15
+            valid = true;
+            if bitand(mask, 1) && ~axes(1), valid = false; end
+            if bitand(mask, 2) && ~axes(2), valid = false; end
+            if bitand(mask, 4) && ~axes(3), valid = false; end
+            if bitand(mask, 8) && ~axes(4), valid = false; end
+            if ~valid
+                continue;
+            end
             
-            if newX >= 0 && newX <= mapSize && newY >= 0 && newY <= mapSize
-                uniquePoints = addUniqueResourceToList(uniquePoints, newX, newY);
+            curCx = cx;
+            curCy = cy;
+            label = '';
+            if bitand(mask, 1)
+                curCx = mapSize - curCx;
+                label = [label 'X'];
+            end
+            if bitand(mask, 2)
+                curCy = mapSize - curCy;
+                label = [label 'Y'];
+            end
+            if bitand(mask, 4)
+                tmp = curCx;
+                curCx = curCy;
+                curCy = tmp;
+                label = [label 'D1'];
+            end
+            if bitand(mask, 8)
+                tmp = curCx;
+                curCx = mapSize - curCy;
+                curCy = mapSize - tmp;
+                label = [label 'D2'];
+            end
+            if ~(round(curCx) == round(cx) && round(curCy) == round(cy))
+                uniquePoints = addFromCenter(uniquePoints, curCx, curCy, ['Ось ' label]);
             end
         end
     end
     
+    % ----- Вращательная симметрия -----
+    if rotationSymmetryEnabled && playerCount >= 2
+        angleStep = 2 * pi / playerCount;
+        fprintf('Вращательная симметрия (шаг %.3f рад):\n', angleStep);
+        for k = 1:(playerCount - 1)
+            rotAngle = k * angleStep;
+            dx = cx - MAP_CENTER;
+            dy = cy - MAP_CENTER;
+            newDx = dx * cos(rotAngle) - dy * sin(rotAngle);
+            newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
+            newCx = MAP_CENTER + newDx;
+            newCy = MAP_CENTER + newDy;
+            fprintf('  Поворот %d: (%.2f, %.2f)\n', k, newCx, newCy);
+            uniquePoints = addFromCenter(uniquePoints, newCx, newCy, sprintf('Rot%d', k));
+        end
+    end
+    
+    fprintf('Итого уникальных точек (привязка): %d\n', size(uniquePoints, 1));
+    for i = 1:size(uniquePoints, 1)
+        fprintf('  %d: (%d, %d)\n', i, uniquePoints(i,1), uniquePoints(i,2));
+    end
+    
+    % Добавляем все собранные уникальные точки
     for i = 1:size(uniquePoints, 1)
         addSingleResource(uniquePoints(i, 1), uniquePoints(i, 2));
     end
     
     set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
     set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
+    fprintf('========== Конец ==========\n\n');
 end
 
 function uniquePoints = addUniqueResourceToList(uniquePoints, x, y)
@@ -3316,166 +3395,198 @@ end
     end
 
     function exportToMapFile()
-    % 1. Спрашиваем режим сохранения правил
-    saveMode = chooseRuleSaveMode();
-    if isempty(saveMode) || strcmp(saveMode, 'cancel')
-        set(statusBar, 'String', 'Сохранение отменено');
-        return;
-    end
-
-    % 2. Диалог сохранения файла
-    [filename, pathname] = uiputfile('*.map', 'Сохранить как .map');
-    if isequal(filename, 0)
-        set(statusBar, 'String', 'Сохранение отменено');
-        return;
-    end
-    fullpath = fullfile(pathname, filename);
-
-    if ~exist(fullpath, 'file')
-        set(statusBar, 'String', 'Ошибка: сначала загрузите .map файл!');
-        return;
-    end
-    txt = fileread(fullpath);
-
-    % Генерируем блоки
-    xmlMixed = generateMixedGroupsXML();
-    xmlRulesBlock = ['  <PLACEMENT_RULES run_rules="1">' newline ...
-                     '    <OFF_LIMITS/>' newline ...
-                     generatePlacementRulesXML() ...
-                     '  </PLACEMENT_RULES>'];
-    xmlStartsBlock = generateStartsXML();
-
-    % --- 1. Замена / дополнение Placement Rules ---
-    fcoordsEnd = strfind(txt, '</FCOORDS_SEEN_BY_LEADER>');
-    if isempty(fcoordsEnd)
-        set(statusBar, 'String', 'Ошибка: не найден FCOORDS');
-        return;
-    end
-    afterFcoords = txt(fcoordsEnd(1)+length('</FCOORDS_SEEN_BY_LEADER>'):end);
-    rulesStartRel = strfind(afterFcoords, '<PLACEMENT_RULES');
-    if isempty(rulesStartRel)
-        set(statusBar, 'String', 'Ошибка: не найден Placement Rules');
-        return;
-    end
-    rulesStartAbs = fcoordsEnd(1) + length('</FCOORDS_SEEN_BY_LEADER>') + rulesStartRel(1) - 1;
-
-    rest = txt(rulesStartAbs:end);
-    rulesEndRel = strfind(rest, '</PLACEMENT_RULES>');
-    if isempty(rulesEndRel)
-        set(statusBar, 'String', 'Ошибка: не найден закрывающий Placement Rules');
-        return;
-    end
-    rulesEndAbs = rulesStartAbs + rulesEndRel(1) + length('</PLACEMENT_RULES>') - 1;
-
-    if strcmp(saveMode, 'replace')
-        % Полная замена
-        txt = [txt(1:rulesStartAbs-1), xmlRulesBlock, txt(rulesEndAbs+1:end)];
-    else
-        % Дополнение: добавляем только те правила, которых нет в существующем блоке
-        oldRulesBlock = txt(rulesStartAbs:rulesEndAbs);
-        
-        % Генерируем новые правила (уже обёрнутые в <PLACEMENT_RULES>...</PLACEMENT_RULES>)
-        newRulesInner = generatePlacementRulesXML();
-        
-        % Ищем все вхождения <PLACEMENT_RULE (начало правила)
-        ruleStarts = strfind(newRulesInner, '<PLACEMENT_RULE ');
-        filteredRules = '';
-        for i = 1:length(ruleStarts)
-            if i < length(ruleStarts)
-                ruleStr = newRulesInner(ruleStarts(i):ruleStarts(i+1)-1);
-            else
-                ruleStr = newRulesInner(ruleStarts(i):end);
+        % 1. Спрашиваем режим сохранения правил
+        saveMode = chooseRuleSaveMode();
+        if isempty(saveMode) || strcmp(saveMode, 'cancel')
+            set(statusBar, 'String', 'Сохранение отменено');
+            return;
+        end
+    
+        % 2. Диалог сохранения файла
+        [filename, pathname] = uiputfile('*.map', 'Сохранить как .map');
+        if isequal(filename, 0)
+            set(statusBar, 'String', 'Сохранение отменено');
+            return;
+        end
+        fullpath = fullfile(pathname, filename);
+    
+        % --- Если файл не существует, создаём новый с базовой структурой ---
+        if ~exist(fullpath, 'file')
+            set(statusBar, 'String', 'Файл не существует. Создаём новый .map...');
+            % Создаём шаблон карты
+            template = getMapTemplate(mapSize);
+            fid = fopen(fullpath, 'W', 'n', 'UTF-8');
+            if fid == -1
+                set(statusBar, 'String', 'Ошибка создания файла');
+                return;
             end
-            % Извлекаем имя правила
-            nameStart = strfind(ruleStr, 'name="');
-            if ~isempty(nameStart)
-                nameStart = nameStart(1) + length('name="');
-                nameEnd = strfind(ruleStr(nameStart:end), '"');
-                if ~isempty(nameEnd)
-                    name = ruleStr(nameStart:nameStart+nameEnd(1)-2);
-                    % Проверяем, есть ли такое имя в СТАРОМ блоке правил
-                    if isempty(strfind(oldRulesBlock, ['name="' name '"']))
-                        % Такого правила ещё нет — добавляем
-                        filteredRules = [filteredRules, ruleStr]; %#ok<AGROW>
+            fprintf(fid, '%s', template);
+            fclose(fid);
+            set(statusBar, 'String', 'Создан шаблон .map. Теперь сохраняем данные...');
+            % Теперь читаем этот файл, чтобы вставить наши данные
+        end
+    
+        txt = fileread(fullpath);
+    
+        % Генерируем блоки
+        xmlMixed = generateMixedGroupsXML();
+        xmlRulesBlock = ['  <PLACEMENT_RULES run_rules="1">' newline ...
+                         '    <OFF_LIMITS/>' newline ...
+                         generatePlacementRulesXML() ...
+                         '  </PLACEMENT_RULES>'];
+        xmlStartsBlock = generateStartsXML();
+    
+        % --- 1. Проверяем наличие FCOORDS ---
+        fcoordsEnd = strfind(txt, '</FCOORDS_SEEN_BY_LEADER>');
+        if isempty(fcoordsEnd)
+            % Если нет FCOORDS, добавляем их вручную
+            set(statusBar, 'String', 'FCOORDS не найдены, добавляем заглушку...');
+            % Ищем закрывающий </CASTMEMBERS> или другой тег
+            castmembersEnd = strfind(txt, '</CASTMEMBERS>');
+            if isempty(castmembersEnd)
+                set(statusBar, 'String', 'Ошибка: не найден блок CASTMEMBERS');
+                return;
+            end
+            % Вставляем FCOORDS перед </CASTMEMBERS>
+            insertPos = castmembersEnd(1);
+            txt = [txt(1:insertPos-1), '  <FCOORDS_SEEN_BY_LEADER/>' newline, txt(insertPos:end)];
+            fcoordsEnd = strfind(txt, '</FCOORDS_SEEN_BY_LEADER>');
+            if isempty(fcoordsEnd)
+                set(statusBar, 'String', 'Ошибка: не удалось вставить FCOORDS');
+                return;
+            end
+        end
+    
+        afterFcoords = txt(fcoordsEnd(1)+length('</FCOORDS_SEEN_BY_LEADER>'):end);
+        rulesStartRel = strfind(afterFcoords, '<PLACEMENT_RULES');
+        if isempty(rulesStartRel)
+            set(statusBar, 'String', 'Ошибка: не найден Placement Rules');
+            return;
+        end
+        rulesStartAbs = fcoordsEnd(1) + length('</FCOORDS_SEEN_BY_LEADER>') + rulesStartRel(1) - 1;
+    
+        rest = txt(rulesStartAbs:end);
+        rulesEndRel = strfind(rest, '</PLACEMENT_RULES>');
+        if isempty(rulesEndRel)
+            set(statusBar, 'String', 'Ошибка: не найден закрывающий Placement Rules');
+            return;
+        end
+        rulesEndAbs = rulesStartAbs + rulesEndRel(1) + length('</PLACEMENT_RULES>') - 1;
+    
+        if strcmp(saveMode, 'replace')
+            txt = [txt(1:rulesStartAbs-1), xmlRulesBlock, txt(rulesEndAbs+1:end)];
+        else
+            oldRulesBlock = txt(rulesStartAbs:rulesEndAbs);
+            newRulesInner = generatePlacementRulesXML();
+            ruleStarts = strfind(newRulesInner, '<PLACEMENT_RULE ');
+            filteredRules = '';
+            for i = 1:length(ruleStarts)
+                if i < length(ruleStarts)
+                    ruleStr = newRulesInner(ruleStarts(i):ruleStarts(i+1)-1);
+                else
+                    ruleStr = newRulesInner(ruleStarts(i):end);
+                end
+                nameStart = strfind(ruleStr, 'name="');
+                if ~isempty(nameStart)
+                    nameStart = nameStart(1) + length('name="');
+                    nameEnd = strfind(ruleStr(nameStart:end), '"');
+                    if ~isempty(nameEnd)
+                        name = ruleStr(nameStart:nameStart+nameEnd(1)-2);
+                        if isempty(strfind(oldRulesBlock, ['name="' name '"']))
+                            filteredRules = [filteredRules, ruleStr]; %#ok<AGROW>
+                        end
+                    end
+                end
+            end
+            if ~isempty(filteredRules)
+                insertPos = rulesEndAbs - length('</PLACEMENT_RULES>') + 1;
+                txt = [txt(1:insertPos-1), filteredRules, txt(insertPos:end)];
+                txt = regexprep(txt, '<PLACEMENT_RULES run_rules="0">', '<PLACEMENT_RULES run_rules="1">', 'once');
+            end
+        end
+    
+        % --- 2. Вставка Mixed Groups ---
+        startTag = '<CASTMEMBER type="Group" name="Mixed Groups">';
+        startIdx = strfind(txt, startTag);
+        if isempty(startIdx)
+            set(statusBar, 'String', 'Ошибка: не найден блок Mixed Groups');
+            return;
+        end
+    
+        depth = 1;
+        pos = startIdx(1) + length(startTag);
+        closeTagStart = 0;
+        while depth > 0 && pos <= length(txt)
+            nextOpen = strfind(txt(pos:end), '<CASTMEMBER');
+            nextClose = strfind(txt(pos:end), '</CASTMEMBER>');
+            if isempty(nextOpen) && isempty(nextClose), break; end
+            if isempty(nextClose) || (~isempty(nextOpen) && nextOpen(1) < nextClose(1))
+                depth = depth + 1;
+                pos = pos + nextOpen(1) + length('<CASTMEMBER') - 1;
+            else
+                depth = depth - 1;
+                if depth == 0
+                    closeTagStart = pos + nextClose(1) - 1;
+                    pos = pos + nextClose(1) + length('</CASTMEMBER>') - 1;
+                    break;
+                end
+                pos = pos + nextClose(1) + length('</CASTMEMBER>') - 1;
+            end
+        end
+        if depth ~= 0 || closeTagStart == 0
+            set(statusBar, 'String', 'Ошибка: не найден закрывающий Mixed Groups');
+            return;
+        end
+        closingTag = txt(closeTagStart:pos-1);
+    
+        before = txt(1:startIdx(1)-1);
+        after  = txt(pos:end);
+        txt = [before, startTag, newline, xmlMixed, newline, closingTag, after];
+    
+        % --- 3. Вставка стартовых точек ---
+        if ~isempty(xmlStartsBlock)
+            if contains(txt, '<STARTS/>')
+                txt = strrep(txt, '<STARTS/>', ['<STARTS>' newline xmlStartsBlock '  </STARTS>']);
+            else
+                startsStart = strfind(txt, '<STARTS>');
+                if ~isempty(startsStart)
+                    rest = txt(startsStart(1):end);
+                    startsEndRel = strfind(rest, '</STARTS>');
+                    if ~isempty(startsEndRel)
+                        absStEnd = startsStart(1) + startsEndRel(1) + length('</STARTS>') - 1;
+                        txt = [txt(1:startsStart(1)+length('<STARTS>')-1), newline, xmlStartsBlock, txt(absStEnd-length('</STARTS>')+1:end)];
                     end
                 end
             end
         end
-        
-        if ~isempty(filteredRules)
-            % Вставляем перед закрывающим тегом </PLACEMENT_RULES>
-            insertPos = rulesEndAbs - length('</PLACEMENT_RULES>') + 1;
-            txt = [txt(1:insertPos-1), filteredRules, txt(insertPos:end)];
-            % Меняем run_rules на "1", если было "0"
-            txt = regexprep(txt, '<PLACEMENT_RULES run_rules="0">', '<PLACEMENT_RULES run_rules="1">', 'once');
+    
+        % Сохраняем
+        fid = fopen(fullpath, 'W', 'n', 'UTF-8');
+        if fid == -1
+            set(statusBar, 'String', 'Ошибка создания файла');
+            return;
         end
+        fprintf(fid, '%s', txt);
+        fclose(fid);
+        set(statusBar, 'String', sprintf('Сохранено в %s (правила: %s)', filename, saveMode));
     end
-
-    % --- 2. Вставка Mixed Groups (без изменений) ---
-    startTag = '<CASTMEMBER type="Group" name="Mixed Groups">';
-    startIdx = strfind(txt, startTag);
-    if isempty(startIdx)
-        set(statusBar, 'String', 'Ошибка: не найден блок Mixed Groups');
-        return;
+    
+    % --- Вспомогательная функция для создания шаблона .map ---
+    function template = getMapTemplate(mapSize)
+        % Создаёт минимальный .map файл с нужными тегами
+        newline = char(10);
+        template = ['<MAP map_xs="' num2str(mapSize) '" map_ys="' num2str(mapSize) '" ...>', newline, ...
+                    '  <CASTMEMBERS>', newline, ...
+                    '    <CASTMEMBER type="Group" name="Mixed Groups">', newline, ...
+                    '    </CASTMEMBER>', newline, ...
+                    '  </CASTMEMBERS>', newline, ...
+                    '  <STARTS random="0"/>', newline, ...
+                    '  <FCOORDS_SEEN_BY_LEADER/>', newline, ...
+                    '  <PLACEMENT_RULES run_rules="1">', newline, ...
+                    '    <OFF_LIMITS/>', newline, ...
+                    '  </PLACEMENT_RULES>', newline, ...
+                    '</MAP>'];
     end
-
-    depth = 1;
-    pos = startIdx(1) + length(startTag);
-    closeTagStart = 0;
-    while depth > 0 && pos <= length(txt)
-        nextOpen = strfind(txt(pos:end), '<CASTMEMBER');
-        nextClose = strfind(txt(pos:end), '</CASTMEMBER>');
-        if isempty(nextOpen) && isempty(nextClose), break; end
-        if isempty(nextClose) || (~isempty(nextOpen) && nextOpen(1) < nextClose(1))
-            depth = depth + 1;
-            pos = pos + nextOpen(1) + length('<CASTMEMBER') - 1;
-        else
-            depth = depth - 1;
-            if depth == 0
-                closeTagStart = pos + nextClose(1) - 1;
-                pos = pos + nextClose(1) + length('</CASTMEMBER>') - 1;
-                break;
-            end
-            pos = pos + nextClose(1) + length('</CASTMEMBER>') - 1;
-        end
-    end
-    if depth ~= 0 || closeTagStart == 0
-        set(statusBar, 'String', 'Ошибка: не найден закрывающий Mixed Groups');
-        return;
-    end
-    closingTag = txt(closeTagStart:pos-1);
-
-    before = txt(1:startIdx(1)-1);
-    after  = txt(pos:end);
-    txt = [before, startTag, newline, xmlMixed, newline, closingTag, after];
-
-    % --- 3. Вставка стартовых точек (без изменений) ---
-    if ~isempty(xmlStartsBlock)
-        if contains(txt, '<STARTS/>')
-            txt = strrep(txt, '<STARTS/>', ['<STARTS>' newline xmlStartsBlock '  </STARTS>']);
-        else
-            startsStart = strfind(txt, '<STARTS>');
-            if ~isempty(startsStart)
-                rest = txt(startsStart(1):end);
-                startsEndRel = strfind(rest, '</STARTS>');
-                if ~isempty(startsEndRel)
-                    absStEnd = startsStart(1) + startsEndRel(1) + length('</STARTS>') - 1;
-                    txt = [txt(1:startsStart(1)+length('<STARTS>')-1), newline, xmlStartsBlock, txt(absStEnd-length('</STARTS>')+1:end)];
-                end
-            end
-        end
-    end
-
-    % Сохраняем
-    fid = fopen(fullpath, 'W', 'n', 'UTF-8');
-    if fid == -1
-        set(statusBar, 'String', 'Ошибка создания файла');
-        return;
-    end
-    fprintf(fid, '%s', txt);
-    fclose(fid);
-    set(statusBar, 'String', sprintf('Сохранено в %s (правила: %s)', filename, saveMode));
-end
     
     function xmlContent = generateXML_all()
     newline = char(10);
@@ -4916,76 +5027,93 @@ end
     end
 
     function generateResourceRules()
-        if resourceSlotCounter == 0
-            set(statusBar, 'String', 'Нет ресурсных слотов для генерации!');
+    if resourceSlotCounter == 0
+        set(statusBar, 'String', 'Нет ресурсных слотов для генерации!');
+        return;
+    end
+    for i = 1:resourceSlotCounter
+        if isempty(resourceSlotSizes{i})
+            set(statusBar, 'String', sprintf('Слот #%d: не выбраны размеры залежи!', i));
             return;
         end
-        for i = 1:resourceSlotCounter
-            if isempty(resourceSlotSizes{i})
-                set(statusBar, 'String', sprintf('Слот #%d: не выбраны размеры залежи!', i));
-                return;
-            end
-        end
-
-        % Создаём отдельную группу ресурсов для каждого слота и размера
-        for i = 1:resourceSlotCounter
-            pts = resourceSlotPoints{i};
-            sizes = resourceSlotSizes{i};
-            for s = sizes
-                groupName = sprintf('ResSlot%d_Size%d', i, s);
-                % Создаём группу ресурсов, если ещё нет
-                existingIdx = find(strcmp(resourceGroups, groupName), 1);
-                if isempty(existingIdx)
-                    resourceGroups{end+1} = groupName;
-                    resourceGroupData{end+1} = [];
-                    resourceGroupNames{end+1} = sprintf('Timonium Slot %d (Size %d)', i, s);
-                    existingIdx = length(resourceGroups);
-                end
-                % Очищаем группу и заполняем точками
-                resourceGroupData{existingIdx} = [];
-                for p = 1:size(pts, 1)
-                    resourceCounter = resourceCounter + 1;
-                    x = pts(p,1); y = pts(p,2);
-                    % Добавляем в resourcePoints: x, y, size, gatherers (=size), groupIndex
-                    resourcePoints = [resourcePoints; x, y, s, s, existingIdx];
-                    % Графические handles (невидимые)
-                    resourceHandles = [resourceHandles; plot(ax, x, y, 'd', 'Visible', 'off')];
-                    resourceTextHandles = [resourceTextHandles; text(ax, x, y, '', 'Visible', 'off')];
-                    resourceGroupData{existingIdx} = [resourceGroupData{existingIdx}, resourceCounter];
-                end
-            end
-        end
-
-        % Удаляем старые правила ресурсных слотов (имена содержат 'ResSlot')
-        toRemove = false(1, length(placementRules));
-        for i = 1:length(placementRules)
-            if contains(placementRules{i}.name, 'ResSlot')
-                toRemove(i) = true;
-            end
-        end
-        placementRules(toRemove) = [];
-
-        % Генерируем Placement Rules для ресурсов
-        for i = 1:resourceSlotCounter
-            sizes = resourceSlotSizes{i};
-            rule.name = sprintf('ResSlot%d_Rule', i);
-            rule.type = '3';
-            rule.chance = '100';
-            rule.mixedGroups = cell(length(sizes), 2);
-            for si = 1:length(sizes)
-                groupName = sprintf('ResSlot%d_Size%d', i, sizes(si));
-                rule.mixedGroups{si, 1} = groupName;
-                rule.mixedGroups{si, 2} = '1';
-            end
-            rule.dependant = {};
-            rule.exclusive = {};
-            placementRules{end+1} = rule;
-        end
-
-        updateResourceList();
-        set(resourceGroupListBox, 'String', resourceGroups);
-        set(statusBar, 'String', sprintf('Сгенерированы правила для %d ресурсных слотов', resourceSlotCounter));
     end
+
+    % Создаём отдельную группу ресурсов для каждого слота и размера
+    for i = 1:resourceSlotCounter
+        pts = resourceSlotPoints{i};  % координаты в редакторной сетке (0..mapSize)
+        sizes = resourceSlotSizes{i};
+        for s = sizes
+            groupName = sprintf('ResSlot%d_Size%d', i, s);
+            existingIdx = find(strcmp(resourceGroups, groupName), 1);
+            if isempty(existingIdx)
+                resourceGroups{end+1} = groupName;
+                resourceGroupData{end+1} = [];
+                resourceGroupNames{end+1} = sprintf('Timonium Slot %d (Size %d)', i, s);
+                existingIdx = length(resourceGroups);
+            end
+            resourceGroupData{existingIdx} = [];
+            
+            % Получаем размеры залежи в редакторных координатах
+            resData = getResourceData(s);
+            pw_editor = resData.patchWidth / SCALE_COORD;
+            ph_editor = resData.patchHeight / SCALE_COORD;
+            
+            for p = 1:size(pts, 1)
+                % Центр залежи в редакторных координатах
+                cx = pts(p,1);
+                cy = pts(p,2);
+                % Вычисляем левый верхний угол
+                left = cx - pw_editor / 2;
+                top = cy - ph_editor / 2;
+                % Округляем до целых (для сетки)
+                left = round(left);
+                top = round(top);
+                % Проверка границ
+                if left < 0 || left > mapSize || top < 0 || top > mapSize
+                    set(statusBar, 'String', sprintf('Слот #%d: точка (%d,%d) выходит за границы при размере %d', i, cx, cy, s));
+                    return;
+                end
+                
+                resourceCounter = resourceCounter + 1;
+                % Добавляем в resourcePoints (редакторные координаты)
+                resourcePoints = [resourcePoints; left, top, s, s, existingIdx];
+                resourceHandles = [resourceHandles; plot(ax, left, top, 'd', 'Visible', 'off')];
+                resourceTextHandles = [resourceTextHandles; text(ax, left, top, '', 'Visible', 'off')];
+                resourceGroupData{existingIdx} = [resourceGroupData{existingIdx}, resourceCounter];
+            end
+        end
+    end
+
+    % Удаляем старые правила ресурсных слотов
+    toRemove = false(1, length(placementRules));
+    for i = 1:length(placementRules)
+        if contains(placementRules{i}.name, 'ResSlot')
+            toRemove(i) = true;
+        end
+    end
+    placementRules(toRemove) = [];
+
+    % Генерируем Placement Rules для ресурсов
+    for i = 1:resourceSlotCounter
+        sizes = resourceSlotSizes{i};
+        rule.name = sprintf('ResSlot%d_Rule', i);
+        rule.type = '3';
+        rule.chance = '100';
+        rule.mixedGroups = cell(length(sizes), 2);
+        for si = 1:length(sizes)
+            groupName = sprintf('ResSlot%d_Size%d', i, sizes(si));
+            rule.mixedGroups{si, 1} = groupName;
+            rule.mixedGroups{si, 2} = '1';
+        end
+        rule.dependant = {};
+        rule.exclusive = {};
+        placementRules{end+1} = rule;
+    end
+
+    updateResourceList();
+    set(resourceGroupListBox, 'String', resourceGroups);
+    set(statusBar, 'String', sprintf('Сгенерированы правила для %d ресурсных слотов', resourceSlotCounter));
+end
 
 % ========== ФУНКЦИИ УПРАВЛЕНИЯ СЛОТАМИ МАЛЫХ ЗДАНИЙ ==========
 
