@@ -1637,85 +1637,58 @@ end
     x = max(0, min(mapSize, x));
     y = max(0, min(mapSize, y));
     
-    fprintf('========== addResourcePoint ==========\n');
-    fprintf('Клик: (%d, %d)\n', x, y);
-    fprintf('Размер залежи (resourceSize): %d\n', resourceSize);
-    fprintf('Сборщиков (resourceGatherers): %d\n', resourceGatherers);
-    fprintf('Текущая группа ресурсов: %d (%s)\n', resourceCurrentGroupIndex, resourceGroups{resourceCurrentGroupIndex});
-    
     % Получаем размеры залежи для текущего resourceSize
     resourceData = getResourceData(resourceSize);
     pw = resourceData.patchWidth;   % ширина залежи
     ph = resourceData.patchHeight;  % высота залежи
-    fprintf('patchWidth = %d, patchHeight = %d\n', pw, ph);
     
     % Центр исходной залежи в редакторных координатах (не масштабированных)
     cx = x + pw / 2;
     cy = y + ph / 2;
-    fprintf('Центр исходной залежи: (%.2f, %.2f)\n', cx, cy);
     
     % Вспомогательная функция: добавить точку по центру
-    % Возвращает обновлённый список uniquePoints
-    function updated = addFromCenter(pts, cx_sym, cy_sym, label)
+    function updated = addFromCenter(pts, cx_sym, cy_sym)
         newX = cx_sym - pw / 2;
         newY = cy_sym - ph / 2;
         newX = round(newX);
         newY = round(newY);
-        fprintf('  %s: центр (%.2f, %.2f) -> привязка (%d, %d)\n', label, cx_sym, cy_sym, newX, newY);
         if newX >= 0 && newX <= mapSize && newY >= 0 && newY <= mapSize
             updated = addUniqueResourceToList(pts, newX, newY);
-            if size(updated,1) > size(pts,1)
-                fprintf('    -> точка добавлена\n');
-            else
-                fprintf('    -> точка уже существует (пропущена)\n');
-            end
         else
-            fprintf('    -> точка за пределами карты (пропущена)\n');
             updated = pts;
         end
     end
     
     uniquePoints = [];
     % Добавляем исходную точку (центр)
-    uniquePoints = addFromCenter(uniquePoints, cx, cy, 'Исходная');
-    
-    fprintf('Симметрии: X=%d, Y=%d, Diag1=%d, Diag2=%d, Step=%d, Rot=%d (кол-во игроков=%d)\n', ...
-            symXEnabled, symYEnabled, symDiag1Enabled, symDiag2Enabled, stepSymmetryEnabled, rotationSymmetryEnabled, playerCount);
+    uniquePoints = addFromCenter(uniquePoints, cx, cy);
     
     % ----- Пошаговая симметрия -----
     if stepSymmetryEnabled
-        fprintf('Пошаговая симметрия:\n');
         curCx = cx;
         curCy = cy;
         if symXEnabled
             curCx = mapSize - curCx;
-            fprintf('  X: curCx = %.2f\n', curCx);
         end
         if symYEnabled
             curCy = mapSize - curCy;
-            fprintf('  Y: curCy = %.2f\n', curCy);
         end
         if symDiag1Enabled
             tmp = curCx;
             curCx = curCy;
             curCy = tmp;
-            fprintf('  Diag1: swap -> (%.2f, %.2f)\n', curCx, curCy);
         end
         if symDiag2Enabled
             tmp = curCx;
             curCx = mapSize - curCy;
             curCy = mapSize - tmp;
-            fprintf('  Diag2: (%.2f, %.2f)\n', curCx, curCy);
         end
         if ~(round(curCx) == round(cx) && round(curCy) == round(cy))
-            uniquePoints = addFromCenter(uniquePoints, curCx, curCy, 'Пошаговая');
-        else
-            fprintf('  Пошаговая дала ту же точку, пропущено\n');
+            uniquePoints = addFromCenter(uniquePoints, curCx, curCy);
         end
     else
         % ----- Обычные оси симметрии (все комбинации) -----
         axes = [symXEnabled, symYEnabled, symDiag1Enabled, symDiag2Enabled];
-        fprintf('Обычные оси: перебор комбинаций\n');
         for mask = 1:15
             valid = true;
             if bitand(mask, 1) && ~axes(1), valid = false; end
@@ -1728,29 +1701,24 @@ end
             
             curCx = cx;
             curCy = cy;
-            label = '';
             if bitand(mask, 1)
                 curCx = mapSize - curCx;
-                label = [label 'X'];
             end
             if bitand(mask, 2)
                 curCy = mapSize - curCy;
-                label = [label 'Y'];
             end
             if bitand(mask, 4)
                 tmp = curCx;
                 curCx = curCy;
                 curCy = tmp;
-                label = [label 'D1'];
             end
             if bitand(mask, 8)
                 tmp = curCx;
                 curCx = mapSize - curCy;
                 curCy = mapSize - tmp;
-                label = [label 'D2'];
             end
             if ~(round(curCx) == round(cx) && round(curCy) == round(cy))
-                uniquePoints = addFromCenter(uniquePoints, curCx, curCy, ['Ось ' label]);
+                uniquePoints = addFromCenter(uniquePoints, curCx, curCy);
             end
         end
     end
@@ -1758,7 +1726,6 @@ end
     % ----- Вращательная симметрия -----
     if rotationSymmetryEnabled && playerCount >= 2
         angleStep = 2 * pi / playerCount;
-        fprintf('Вращательная симметрия (шаг %.3f рад):\n', angleStep);
         for k = 1:(playerCount - 1)
             rotAngle = k * angleStep;
             dx = cx - MAP_CENTER;
@@ -1767,14 +1734,8 @@ end
             newDy = dx * sin(rotAngle) + dy * cos(rotAngle);
             newCx = MAP_CENTER + newDx;
             newCy = MAP_CENTER + newDy;
-            fprintf('  Поворот %d: (%.2f, %.2f)\n', k, newCx, newCy);
-            uniquePoints = addFromCenter(uniquePoints, newCx, newCy, sprintf('Rot%d', k));
+            uniquePoints = addFromCenter(uniquePoints, newCx, newCy);
         end
-    end
-    
-    fprintf('Итого уникальных точек (привязка): %d\n', size(uniquePoints, 1));
-    for i = 1:size(uniquePoints, 1)
-        fprintf('  %d: (%d, %d)\n', i, uniquePoints(i,1), uniquePoints(i,2));
     end
     
     % Добавляем все собранные уникальные точки
@@ -1784,7 +1745,6 @@ end
     
     set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
     set(ax, 'XLimMode', 'manual', 'YLimMode', 'manual');
-    fprintf('========== Конец ==========\n\n');
 end
 
 function uniquePoints = addUniqueResourceToList(uniquePoints, x, y)
