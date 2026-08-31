@@ -50,6 +50,7 @@ buildingTypes = {
     'Trading Post', 'Торговый пост';
     'Transmuter', 'Трансмутатор';
     'Treasure Hoard', 'Сокровищница'
+    'Vault', 'Склеп'
 };
 
 % Добавляем пункт "Custom..." для своего типа
@@ -1166,61 +1167,41 @@ resourceInfoText = uicontrol('Parent', tab7, ...
                             'Position', [15, 105, 380, 25]);  % y=105 вместо 115
     
     % ========== КНОПКИ ДЕЙСТВИЙ ==========
+    % Панель действий
     actionPanel = uipanel('Parent', fig, ...
                           'Units', 'pixels', ...
                           'Position', [630, 15, 420, 40], ...
                           'BorderType', 'none');
     
-    % Загрузить .map
-    uicontrol('Parent', actionPanel, ...
-              'Style', 'pushbutton', ...
-              'String', 'Загрузить .map', ...
-              'FontSize', 9, ...
-              'Units', 'pixels', ...
-              'Position', [5, 5, 80, 30], ...
-              'BackgroundColor', [0.9, 0.9, 1], ...
-              'Callback', @(~,~) importMapFile());
+    % Список кнопок: {текст, цвет, callback}
+    btnDefs = {
+        'Сохранить проект', [0.8, 0.9, 1], @(~,~) saveProject();
+        'Загрузить проект', [0.9, 0.9, 0.7], @(~,~) loadProject();
+        'Загрузить .map',   [0.9, 0.9, 1], @(~,~) importMapFile();
+        'Сохранить в .map', [0.7, 1, 0.7], @(~,~) exportToMapFile();
+        'Экспорт в XML',    [0.7, 0.9, 1], @(~,~) exportToXML();
+        'Очистить все',     [1, 0.8, 0.8], @(~,~) clearAll();
+        'Удалить последнюю',[0.9, 0.9, 0.9], @(~,~) undoLast();
+    };
     
-    % Сохранить в .map
-    uicontrol('Parent', actionPanel, ...
-              'Style', 'pushbutton', ...
-              'String', 'Сохранить в .map', ...
-              'FontSize', 9, ...
-              'Units', 'pixels', ...
-              'Position', [90, 5, 85, 30], ...
-              'BackgroundColor', [0.7, 1, 0.7], ...
-              'Callback', @(~,~) exportToMapFile());
+    % Вычисляем ширину кнопок так, чтобы они поместились
+    panelWidth = 420;
+    numBtns = length(btnDefs);
+    btnWidth = floor((panelWidth - (numBtns+1)*5) / numBtns); % отступы по 5 пикселей
+    btnHeight = 30;
+    yPos = 5;
     
-    % Экспорт в XML
-    uicontrol('Parent', actionPanel, ...
-              'Style', 'pushbutton', ...
-              'String', 'Экспорт в XML', ...
-              'FontSize', 9, ...
-              'Units', 'pixels', ...
-              'Position', [180, 5, 85, 30], ...
-              'BackgroundColor', [0.7, 0.9, 1], ...
-              'Callback', @(~,~) exportToXML());
-    
-    % Очистить все (красная)
-    uicontrol('Parent', actionPanel, ...
-              'Style', 'pushbutton', ...
-              'String', 'Очистить все', ...
-              'FontSize', 9, ...
-              'FontWeight', 'bold', ...
-              'Units', 'pixels', ...
-              'Position', [270, 5, 70, 30], ...
-              'BackgroundColor', [1, 0.8, 0.8], ...
-              'Callback', @(~,~) clearAll());
-    
-    % Удалить последнюю
-    uicontrol('Parent', actionPanel, ...
-              'Style', 'pushbutton', ...
-              'String', 'Удалить последнюю', ...
-              'FontSize', 9, ...
-              'Units', 'pixels', ...
-              'Position', [345, 5, 70, 30], ...
-              'BackgroundColor', [0.9, 0.9, 0.9], ...
-              'Callback', @(~,~) undoLast());
+    for i = 1:numBtns
+        xPos = 5 + (i-1) * (btnWidth + 5);
+        uicontrol('Parent', actionPanel, ...
+                  'Style', 'pushbutton', ...
+                  'String', btnDefs{i,1}, ...
+                  'FontSize', 9, ...
+                  'Units', 'pixels', ...
+                  'Position', [xPos, yPos, btnWidth, btnHeight], ...
+                  'BackgroundColor', btnDefs{i,2}, ...
+                  'Callback', btnDefs{i,3});
+    end
     
     % Статус бар
     statusBar = uicontrol('Parent', fig, ...
@@ -6006,4 +5987,435 @@ end
         end
     end
 
+    function saveProject()
+    [filename, pathname] = uiputfile('*.prj', 'Сохранить проект как');
+    if isequal(filename, 0)
+        set(statusBar, 'String', 'Сохранение проекта отменено');
+        return;
+    end
+    fullpath = fullfile(pathname, filename);
+    
+    projectData = struct();
+    
+    % --- Основные данные ---
+    projectData.mapSize = mapSize;
+    projectData.points = points;
+    projectData.buildingData = buildingData;
+    projectData.pointCounter = pointCounter;
+    projectData.currentColor = currentColor;
+    projectData.currentBuildingType = currentBuildingType;
+    projectData.currentBuildingName = currentBuildingName;
+    projectData.currentDefenderType = currentDefenderType;
+    projectData.currentDefenderCount = currentDefenderCount;
+    projectData.defenderList = defenderList;
+    projectData.customDefenderName = customDefenderName;
+    projectData.customBuildingType = customBuildingType;
+    
+    % Группы
+    projectData.mixedGroups = mixedGroups;
+    projectData.groupBuildings = groupBuildings;
+    projectData.currentGroupIndex = currentGroupIndex;
+    
+    % Симметрия
+    projectData.symXEnabled = symXEnabled;
+    projectData.symYEnabled = symYEnabled;
+    projectData.symDiag1Enabled = symDiag1Enabled;
+    projectData.symDiag2Enabled = symDiag2Enabled;
+    projectData.stepSymmetryEnabled = stepSymmetryEnabled;
+    projectData.rotationSymmetryEnabled = rotationSymmetryEnabled;
+    projectData.playerCount = playerCount;
+    
+    % Ресурсы (залежи)
+    projectData.resourcePoints = resourcePoints;
+    projectData.resourceGroups = resourceGroups;
+    projectData.resourceGroupData = resourceGroupData;
+    projectData.resourceGroupNames = resourceGroupNames;
+    projectData.resourceCurrentGroupIndex = resourceCurrentGroupIndex;
+    projectData.resourceSize = resourceSize;
+    projectData.resourceGatherers = resourceGatherers;
+    projectData.resourceName = resourceName;
+    projectData.resourceCounter = resourceCounter;
+    projectData.resourceHandles = [];   % не сохраняем handles
+    projectData.resourceTextHandles = [];
+    
+    % Стартовые точки (важно!)
+    projectData.startPoints = startPoints;
+    projectData.startCounter = startCounter;
+    projectData.startGroup = startGroup;
+    projectData.selectedStartPoint = selectedStartPoint;
+    projectData.startPointHandles = [];
+    projectData.startTextHandles = [];
+    
+    % Правила размещения
+    projectData.placementRules = placementRules;
+    
+    % Города
+    projectData.cityPoints = cityPoints;
+    projectData.cityDefenders = cityDefenders;
+    projectData.cityCounter = cityCounter;
+    projectData.selectedCity = selectedCity;
+    projectData.cityHandles = [];
+    projectData.cityTextHandles = [];
+    
+    % Слоты малых зданий
+    projectData.buildingSlots = buildingSlots;
+    projectData.buildingSlotDefenders = buildingSlotDefenders;
+    projectData.buildingSlotCounter = buildingSlotCounter;
+    projectData.selectedBuildingSlot = selectedBuildingSlot;
+    projectData.availableBuildingTypes = availableBuildingTypes;
+    projectData.customBuildingTypes = customBuildingTypes;
+    projectData.buildingSlotHandles = [];
+    projectData.buildingSlotTextHandles = [];
+    
+    % Ресурсные слоты
+    projectData.resourceSlotPoints = resourceSlotPoints;
+    projectData.resourceSlotSizes = resourceSlotSizes;
+    projectData.resourceSlotCounter = resourceSlotCounter;
+    projectData.selectedResourceSlot = selectedResourceSlot;
+    projectData.resourceSlotHandles = [];
+    projectData.resourceSlotTextHandles = [];
+    
+    % Сложность и варианты
+    projectData.difficultyDefenders = difficultyDefenders;
+    projectData.selectedDifficulty = selectedDifficulty;
+    projectData.unusedStartDefenders = unusedStartDefenders;
+    
+    % Дополнительные
+    projectData.lastAddedPoints = lastAddedPoints;
+    projectData.moveTarget = moveTarget;
+    projectData.selectedBuilding = selectedBuilding;
+    projectData.pointHandles = [];
+    projectData.textHandles = [];
+    
+    try
+        save(fullpath, 'projectData', '-v7');
+        set(statusBar, 'String', sprintf('Проект сохранён в %s', filename));
+    catch ME
+        set(statusBar, 'String', ['Ошибка сохранения: ' ME.message]);
+    end
+end
+
+    function loadProject()
+    [filename, pathname] = uigetfile('*.prj', 'Загрузить проект');
+    if isequal(filename, 0)
+        set(statusBar, 'String', 'Загрузка проекта отменена');
+        return;
+    end
+    fullpath = fullfile(pathname, filename);
+    
+    try
+        data = load(fullpath);
+        if ~isfield(data, 'projectData')
+            set(statusBar, 'String', 'Неверный формат файла проекта');
+            return;
+        end
+        projectData = data.projectData;
+    catch ME
+        set(statusBar, 'String', ['Ошибка загрузки: ' ME.message]);
+        return;
+    end
+    
+    % --- Очищаем текущие данные (но сохраняем GUI-элементы) ---
+    clearAll();  % очищает точки, ресурсы и т.д.
+    
+    % --- Восстанавливаем переменные с проверкой наличия полей ---
+    mapSize = projectData.mapSize;
+    points = projectData.points;
+    buildingData = projectData.buildingData;
+    pointCounter = projectData.pointCounter;
+    currentColor = projectData.currentColor;
+    currentBuildingType = projectData.currentBuildingType;
+    currentBuildingName = projectData.currentBuildingName;
+    currentDefenderType = projectData.currentDefenderType;
+    currentDefenderCount = projectData.currentDefenderCount;
+    defenderList = projectData.defenderList;
+    customDefenderName = projectData.customDefenderName;
+    customBuildingType = projectData.customBuildingType;
+    
+    mixedGroups = projectData.mixedGroups;
+    groupBuildings = projectData.groupBuildings;
+    currentGroupIndex = projectData.currentGroupIndex;
+    
+    symXEnabled = projectData.symXEnabled;
+    symYEnabled = projectData.symYEnabled;
+    symDiag1Enabled = projectData.symDiag1Enabled;
+    symDiag2Enabled = projectData.symDiag2Enabled;
+    stepSymmetryEnabled = projectData.stepSymmetryEnabled;
+    rotationSymmetryEnabled = projectData.rotationSymmetryEnabled;
+    playerCount = projectData.playerCount;
+    
+    resourcePoints = projectData.resourcePoints;
+    resourceGroups = projectData.resourceGroups;
+    resourceGroupData = projectData.resourceGroupData;
+    resourceGroupNames = projectData.resourceGroupNames;
+    resourceCurrentGroupIndex = projectData.resourceCurrentGroupIndex;
+    resourceSize = projectData.resourceSize;
+    resourceGatherers = projectData.resourceGatherers;
+    resourceName = projectData.resourceName;
+    resourceCounter = projectData.resourceCounter;
+    
+    % --- ВАЖНО: startPoints должна быть матрицей с 3 столбцами ---
+    startPoints = projectData.startPoints;
+    if size(startPoints, 2) ~= 3 && ~isempty(startPoints)
+        % Если вдруг загрузилось неправильно, преобразуем
+        if size(startPoints, 2) == 2
+            startPoints = [startPoints, zeros(size(startPoints,1), 1)];
+        elseif size(startPoints, 2) == 1
+            startPoints = [];
+        end
+    end
+    startCounter = projectData.startCounter;
+    startGroup = projectData.startGroup;
+    selectedStartPoint = projectData.selectedStartPoint;
+    
+    placementRules = projectData.placementRules;
+    
+    cityPoints = projectData.cityPoints;
+    cityDefenders = projectData.cityDefenders;
+    cityCounter = projectData.cityCounter;
+    selectedCity = projectData.selectedCity;
+    
+    buildingSlots = projectData.buildingSlots;
+    buildingSlotDefenders = projectData.buildingSlotDefenders;
+    buildingSlotCounter = projectData.buildingSlotCounter;
+    selectedBuildingSlot = projectData.selectedBuildingSlot;
+    availableBuildingTypes = projectData.availableBuildingTypes;
+    customBuildingTypes = projectData.customBuildingTypes;
+    
+    resourceSlotPoints = projectData.resourceSlotPoints;
+    resourceSlotSizes = projectData.resourceSlotSizes;
+    resourceSlotCounter = projectData.resourceSlotCounter;
+    selectedResourceSlot = projectData.selectedResourceSlot;
+    
+    difficultyDefenders = projectData.difficultyDefenders;
+    selectedDifficulty = projectData.selectedDifficulty;
+    unusedStartDefenders = projectData.unusedStartDefenders;
+    
+    if isfield(projectData, 'lastAddedPoints')
+        lastAddedPoints = projectData.lastAddedPoints;
+    else
+        lastAddedPoints = [];
+    end
+    if isfield(projectData, 'moveTarget')
+        moveTarget = projectData.moveTarget;
+    else
+        moveTarget = 0;
+    end
+    if isfield(projectData, 'selectedBuilding')
+        selectedBuilding = projectData.selectedBuilding;
+    else
+        selectedBuilding = 0;
+    end
+    
+    % --- Обнуляем все handles (они будут пересозданы) ---
+    pointHandles = [];
+    textHandles = [];
+    resourceHandles = [];
+    resourceTextHandles = [];
+    startPointHandles = [];
+    startTextHandles = [];
+    cityHandles = cell(1, max(1, cityCounter));
+    cityTextHandles = cell(1, max(1, cityCounter));
+    buildingSlotHandles = cell(1, max(1, buildingSlotCounter));
+    buildingSlotTextHandles = cell(1, max(1, buildingSlotCounter));
+    resourceSlotHandles = cell(1, max(1, resourceSlotCounter));
+    resourceSlotTextHandles = cell(1, max(1, resourceSlotCounter));
+    
+    % --- Обновляем интерфейс (оси, чекбоксы, списки) ---
+    set(ax, 'XLim', [0, mapSize], 'YLim', [0, mapSize]);
+    set(ax, 'XTick', 0:16:mapSize, 'YTick', 0:16:mapSize);
+    half = mapSize/2;
+    set(symLineX, 'XData', [half, half], 'YData', [0, mapSize]);
+    set(symLineY, 'XData', [0, mapSize], 'YData', [half, half]);
+    set(symLineDiag1, 'XData', [0, mapSize], 'YData', [0, mapSize]);
+    set(symLineDiag2, 'XData', [0, mapSize], 'YData', [mapSize, 0]);
+    theta = linspace(0, 2*pi, 200);
+    set(mapCircle, 'XData', mapSize/2 + (mapSize/2)*cos(theta), ...
+                   'YData', mapSize/2 + (mapSize/2)*sin(theta));
+    
+    set(symXCheck, 'Value', symXEnabled);
+    set(symYCheck, 'Value', symYEnabled);
+    set(symDiag1Check, 'Value', symDiag1Enabled);
+    set(symDiag2Check, 'Value', symDiag2Enabled);
+    set(stepSymCheck, 'Value', stepSymmetryEnabled);
+    set(rotSymCheck, 'Value', rotationSymmetryEnabled);
+    set(playerCountPopup, 'Value', find(strcmp(get(playerCountPopup, 'String'), num2str(playerCount))));
+    updateSymmetryStatus();
+    
+    for i = 1:8
+        if i == currentColor
+            set(colorButtons(i), 'BackgroundColor', colors(i,:) * 0.7);
+        else
+            set(colorButtons(i), 'BackgroundColor', colors(i,:));
+        end
+    end
+    
+    set(buildingPopup, 'Value', currentBuildingType);
+    set(buildingNameEdit, 'String', currentBuildingName);
+    set(defenderPopup, 'Value', currentDefenderType);
+    set(defenderCountEdit, 'String', num2str(currentDefenderCount));
+    set(defenderListBox, 'String', defenderList);
+    set(customDefenderEdit, 'String', customDefenderName);
+    set(customTypeEdit, 'String', customBuildingType);
+    
+    set(groupListBox, 'String', mixedGroups);
+    set(groupListBox, 'Value', currentGroupIndex);
+    updateGroupInfo();
+    updateGroupBuildingsList();
+    
+    set(resourceGroupListBox, 'String', resourceGroups);
+    set(resourceGroupListBox, 'Value', resourceCurrentGroupIndex);
+    set(resourceSizePopup, 'Value', find([3,4,5,6,7,8,9,10,11,12] == resourceSize));
+    set(resourceNameEdit, 'String', resourceName);
+    updateResourceGroupDisplay();
+    updateResourceList();
+    
+    updateStartPointsList();
+    updateCityList();
+    updateBuildingSlotList();
+    updateResSlotList();
+    
+    for lev = 1:3
+        refreshVariantList(lev);
+    end
+    updateUnusedPopups();
+    updateUnusedStatus();
+    
+    % --- Перерисовываем точки (здания) ---
+    for i = 1:size(points, 1)
+        x = points(i,1);
+        y = points(i,2);
+        colorIdx = points(i,3);
+        h = plot(ax, x, y, 'o', ...
+                 'MarkerSize', 12, ...
+                 'MarkerFaceColor', colors(colorIdx, :), ...
+                 'MarkerEdgeColor', 'k', ...
+                 'LineWidth', 1.5, ...
+                 'Tag', sprintf('point_%d', i));
+        pointHandles = [pointHandles; h];
+        t = text(ax, x + 2, y + 2, sprintf('%d', i), ...
+                 'FontSize', 9, ...
+                 'FontWeight', 'bold', ...
+                 'Color', 'black', ...
+                 'Tag', sprintf('text_%d', i));
+        textHandles = [textHandles; t];
+    end
+    
+    % --- Перерисовываем ресурсы (залежи) ---
+    for i = 1:size(resourcePoints, 1)
+        x = resourcePoints(i,1);
+        y = resourcePoints(i,2);
+        sizeVal = resourcePoints(i,3);
+        h = plot(ax, x, y, 'd', ...
+                 'MarkerSize', 14, ...
+                 'MarkerFaceColor', [1, 0.8, 0], ...
+                 'MarkerEdgeColor', 'k', ...
+                 'LineWidth', 2, ...
+                 'Tag', sprintf('resource_%d', i));
+        resourceHandles = [resourceHandles; h];
+        t = text(ax, x + 3, y + 3, sprintf('R%d [%d]', i, sizeVal), ...
+                 'FontSize', 7, ...
+                 'FontWeight', 'bold', ...
+                 'Color', [0.6, 0.4, 0], ...
+                 'Tag', sprintf('resource_text_%d', i));
+        resourceTextHandles = [resourceTextHandles; t];
+    end
+    
+    % --- Перерисовываем стартовые точки ---
+    for i = 1:size(startPoints, 1)
+        x = startPoints(i,1);
+        y = startPoints(i,2);
+        g = startPoints(i,3);
+        h = plot(ax, x, y, '^', ...
+                 'MarkerSize', 14, ...
+                 'MarkerFaceColor', [0, 0.8, 0], ...
+                 'MarkerEdgeColor', 'k', ...
+                 'LineWidth', 2, ...
+                 'Tag', sprintf('start_%d', i));
+        startPointHandles = [startPointHandles; h];
+        t = text(ax, x + 3, y + 3, sprintf('S%d G%d', i, g), ...
+                 'FontSize', 8, ...
+                 'FontWeight', 'bold', ...
+                 'Color', [0, 0.6, 0], ...
+                 'Tag', sprintf('start_text_%d', i));
+        startTextHandles = [startTextHandles; t];
+    end
+    
+    % --- Перерисовываем города ---
+    for i = 1:cityCounter
+        pts = cityPoints{i};
+        cityHandles{i} = [];
+        cityTextHandles{i} = [];
+        for p = 1:size(pts, 1)
+            h = plot(ax, pts(p,1), pts(p,2), 's', ...
+                     'MarkerSize', 14, ...
+                     'MarkerFaceColor', [0.8, 0.8, 1], ...
+                     'MarkerEdgeColor', 'k', ...
+                     'LineWidth', 2, ...
+                     'Tag', sprintf('city_%d', i));
+            cityHandles{i} = [cityHandles{i}; h];
+            t = text(ax, pts(p,1)+3, pts(p,2)+3, sprintf('C%d', i), ...
+                     'FontSize', 8, ...
+                     'FontWeight', 'bold', ...
+                     'Color', [0, 0, 0.6], ...
+                     'Tag', sprintf('city_text_%d', i));
+            cityTextHandles{i} = [cityTextHandles{i}; t];
+        end
+    end
+    
+    % --- Перерисовываем слоты малых зданий ---
+    for i = 1:buildingSlotCounter
+        pts = buildingSlots{i};
+        buildingSlotHandles{i} = [];
+        buildingSlotTextHandles{i} = [];
+        for p = 1:size(pts, 1)
+            h = plot(ax, pts(p,1), pts(p,2), '^', ...
+                     'MarkerSize', 10, ...
+                     'MarkerFaceColor', [1, 0.7, 0.7], ...
+                     'MarkerEdgeColor', 'k', ...
+                     'LineWidth', 1.5, ...
+                     'Tag', sprintf('bldslot_%d', i));
+            buildingSlotHandles{i} = [buildingSlotHandles{i}; h];
+            t = text(ax, pts(p,1)+3, pts(p,2)+3, sprintf('B%d', i), ...
+                     'FontSize', 8, ...
+                     'FontWeight', 'bold', ...
+                     'Color', [0.8, 0, 0], ...
+                     'Tag', sprintf('bldslot_text_%d', i));
+            buildingSlotTextHandles{i} = [buildingSlotTextHandles{i}; t];
+        end
+    end
+    
+    % --- Перерисовываем ресурсные слоты ---
+    for i = 1:resourceSlotCounter
+        pts = resourceSlotPoints{i};
+        resourceSlotHandles{i} = [];
+        resourceSlotTextHandles{i} = [];
+        for p = 1:size(pts, 1)
+            h = plot(ax, pts(p,1), pts(p,2), 'd', ...
+                     'MarkerSize', 12, ...
+                     'MarkerFaceColor', [0.9, 0.9, 0.4], ...
+                     'MarkerEdgeColor', 'k', ...
+                     'LineWidth', 2, ...
+                     'Tag', sprintf('resslot_%d', i));
+            resourceSlotHandles{i} = [resourceSlotHandles{i}; h];
+            t = text(ax, pts(p,1)+3, pts(p,2)+3, sprintf('RS%d', i), ...
+                     'FontSize', 8, ...
+                     'FontWeight', 'bold', ...
+                     'Color', [0.6, 0.6, 0], ...
+                     'Tag', sprintf('resslot_text_%d', i));
+            resourceSlotTextHandles{i} = [resourceSlotTextHandles{i}; t];
+        end
+    end
+    
+    % --- Обновляем все списки и статус ---
+    updateAllBuildingsList();
+    updateStartPointsList();
+    updateCityList();
+    updateBuildingSlotList();
+    updateResSlotList();
+    updateInfoText();
+    updateResourceList();
+    
+    set(statusBar, 'String', sprintf('Проект загружен: %s', filename));
+end
 end
