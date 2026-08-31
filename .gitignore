@@ -1,0 +1,83 @@
+# Build trees (Qt Creator default: build/Desktop_Debug, etc.)
+/build/
+/out/
+/cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+compile_commands.json
+CTestTestfile.cmake
+Testing/
+*.ninja
+.ninja_deps
+.ninja_log
+
+# Qt Creator / Qt
+*.user
+*.user.*
+*.autosave
+.qtcreator/
+.qtc_clangd/
+.qt/
+*.qmlc
+*.jsc
+
+# Qt generated sources (if they ever land outside the build dir)
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*_autogen/
+*.qm
+
+# Compilers / linkers
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.exp
+*.pdb
+*.ilk
+*.idb
+*.pch
+*.gch
+*.app
+
+# Visual Studio / MSVC
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.suo
+*.opensdf
+*.sdf
+
+# MATLAB editor leftovers next to the .m sources of truth
+*.asv
+*.m~
+*.mex*
+
+# Doxygen
+/html/
+/latex/
+/xml/
+/doxygen/
+Doxyfile.bak
+
+# OS / editors
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~
+*.swp
+*.swo
+.idea/
+.vscode/
+*.code-workspace
