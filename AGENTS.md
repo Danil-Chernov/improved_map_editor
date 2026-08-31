@@ -24,9 +24,17 @@ The user owns the look of the UI and builds it in **Qt Designer** (`.ui` files).
 - Custom widgets: promote in Designer (`QWidget` → `MapCanvas`); implement the class in its own `.h`/`.cpp`. Do not draw the whole editor inside `MainWindow` with raw painters unless there is no other option.
 - Logic stays in C++ (model, export, symmetry). `.ui` is structure and widgets only.
 
-### When blocked on UI
+### Split workflow (shell vs fill)
 
-If a control is missing, **stop and tell the user exactly what to add in Designer**. Do not stub a fake button in code that is invisible in the form.
+The user often has **Qt Designer / Qt Creator open in parallel**. Default split:
+
+1. **User** builds **large interface shells** in Designer: windows, docks, splitters, tab widgets, empty tab pages, placeholder widgets, menus. They own spacing, sizes, and visual hierarchy.
+2. **Agent** waits until the shell exists (or the user says a form is ready), then **fills C++**: model, slots, promote-to-custom-widget, scene/canvas code, export. The agent does **not** pre-populate every leaf control in `.ui` unless the user asked for that batch.
+3. **Leaf widgets** (buttons, checkboxes, lists on a single tab) are requested in **small batches**. The user adds them in Designer; the agent wires `on_<objectName>_<signal>` afterwards.
+
+When starting a new screen, the agent first lists only the **shell** (parents, layouts, `objectName`s of containers). Fine-grained controls come in a follow-up after the user confirms the shell.
+
+If a control is missing, **stop and tell the user exactly what to add in Designer**. Do not stub a fake button in code that is invisible in the form. Do not fill an empty tab with C++-created widgets just to "move faster".
 
 ---
 
