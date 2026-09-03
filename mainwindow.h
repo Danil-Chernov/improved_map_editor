@@ -17,6 +17,13 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
+private slots:
+    /**
+     * @brief Applies the map-size spin box value to the canvas.
+     * @param[in] value New grid edge length in cells.
+     */
+    void on_spinMapSize_valueChanged(int value);
+
 private:
     Ui::MainWindow *ui;
 };

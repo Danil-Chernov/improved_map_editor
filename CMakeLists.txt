@@ -11,11 +11,20 @@ qt_add_executable(prebuild_map_editor
     mainwindow.cpp
     mainwindow.h
     mainwindow.ui
+    mapmodel.cpp
+    mapmodel.h
+    mapcanvas.cpp
+    mapcanvas.h
 )
 
 qt_add_translations(
     TARGETS prebuild_map_editor
     TS_FILES prebuild_map_editor_ru_RU.ts
+)
+
+target_include_directories(prebuild_map_editor
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 target_link_libraries(prebuild_map_editor
