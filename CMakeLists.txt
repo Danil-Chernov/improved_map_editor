@@ -5,14 +5,31 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets LinguistTools)
 
 qt_standard_project_setup()
 
+# --- core: domain model, no Qt Widgets, unit tested without a GUI ---
+qt_add_library(prebuild_map_core STATIC
+    core/mapgeometry.cpp
+    core/mapgeometry.h
+    core/defender.h
+    core/building.h
+    core/symmetrymodel.cpp
+    core/symmetrymodel.h
+    core/mapproject.cpp
+    core/mapproject.h
+    core/buildingcatalog.cpp
+    core/buildingcatalog.h
+)
+
+target_link_libraries(prebuild_map_core PUBLIC Qt::Core)
+
+target_include_directories(prebuild_map_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+# --- application ---
 qt_add_executable(prebuild_map_editor
     WIN32 MACOSX_BUNDLE
     main.cpp
     mainwindow.cpp
     mainwindow.h
     mainwindow.ui
-    mapmodel.cpp
-    mapmodel.h
     mapcanvas.cpp
     mapcanvas.h
 )
@@ -31,6 +48,7 @@ target_link_libraries(prebuild_map_editor
     PRIVATE
         Qt::Core
         Qt::Widgets
+        prebuild_map_core
 )
 
 install(TARGETS prebuild_map_editor
@@ -45,3 +63,14 @@ qt_generate_deploy_app_script(
     NO_UNSUPPORTED_PLATFORM_ERROR
 )
 install(SCRIPT ${deploy_script})
+
+# --- tests ---
+option(BUILD_TESTING "Build the unit tests" ON)
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    enable_testing()
+
+    qt_add_executable(tst_symmetrymodel tests/tst_symmetrymodel.cpp)
+    target_link_libraries(tst_symmetrymodel PRIVATE Qt::Test prebuild_map_core)
+    add_test(NAME tst_symmetrymodel COMMAND tst_symmetrymodel)
+endif()

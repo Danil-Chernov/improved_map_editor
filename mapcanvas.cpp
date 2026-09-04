@@ -7,14 +7,19 @@
 
 #include <QBrush>
 #include <QGraphicsScene>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
 #include <QResizeEvent>
+#include <QWheelEvent>
 
 #include <cmath>
 
-#include "mapmodel.h"
+#include "core/building.h"
+#include "core/mapgeometry.h"
+#include "core/mapproject.h"
+#include "core/symmetrymodel.h"
 
 namespace {
 
@@ -36,29 +41,65 @@ const int kPaletteCount = int(sizeof(kPalette) / sizeof(kPalette[0]));
 /** @brief Side length of one grid cell in scene units. */
 const qreal kCellPixels = 24.0;
 
+/** @brief Scale factor applied per wheel notch. */
+const double kZoomStep = 1.15;
+
+/** @brief Smallest allowed cumulative zoom factor. */
+const double kMinZoom = 0.15;
+
+/** @brief Largest allowed cumulative zoom factor. */
+const double kMaxZoom = 12.0;
+
 }  // namespace
 
 MapCanvas::MapCanvas(QWidget *parent)
     : QGraphicsView(parent)
     , m_scene(new QGraphicsScene(this))
-    , m_model(new MapModel(this))
+    , m_project(nullptr)
+    , m_mode(Mode::Place)
+    , m_currentType(QStringLiteral("SmallCity"))
     , m_currentColor(0)
+    , m_selectedId(0)
+    , m_moveSourceId(0)
     , m_cellPixels(kCellPixels)
+    , m_userZoomed(false)
 {
     setScene(m_scene);
     setRenderHint(QPainter::Antialiasing, true);
     setDragMode(QGraphicsView::NoDrag);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-
-    connect(m_model, &MapModel::changed, this, &MapCanvas::rebuildScene);
+    setFocusPolicy(Qt::StrongFocus);
+    setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
+    setResizeAnchor(QGraphicsView::AnchorViewCenter);
 
     rebuildScene();
+    fitGrid();
 }
 
-MapModel *MapCanvas::model() const
+void MapCanvas::setProject(MapProject *project)
 {
-    return m_model;
+    if (m_project == project) {
+        return;
+    }
+
+    if (m_project) {
+        m_project->disconnect(this);
+    }
+
+    m_project = project;
+    m_selectedId = 0;
+    m_moveSourceId = 0;
+    m_userZoomed = false;
+
+    if (m_project) {
+        connect(m_project, &MapProject::changed, this, &MapCanvas::rebuildScene);
+        connect(m_project, &MapProject::symmetryChanged, this, &MapCanvas::rebuildScene);
+        connect(m_project, &MapProject::mapSizeChanged, this, &MapCanvas::handleMapSizeChanged);
+    }
+
+    rebuildScene();
+    fitGrid();
 }
 
 QColor MapCanvas::paletteColor(int index)
@@ -75,9 +116,20 @@ QColor MapCanvas::paletteColor(int index)
     return kPalette[wrapped];
 }
 
-void MapCanvas::setMapSize(int size)
+void MapCanvas::setMode(Mode mode)
 {
-    m_model->setMapSize(size);
+    if (m_mode == mode) {
+        return;
+    }
+
+    m_mode = mode;
+    m_moveSourceId = 0;
+    rebuildScene();
+}
+
+void MapCanvas::setCurrentType(const QString &typeId)
+{
+    m_currentType = typeId;
 }
 
 void MapCanvas::setCurrentColor(int index)
@@ -85,23 +137,134 @@ void MapCanvas::setCurrentColor(int index)
     m_currentColor = index;
 }
 
+QPoint MapCanvas::cellAt(const QPoint &viewPos) const
+{
+    const QPointF scenePos = mapToScene(viewPos);
+    return QPoint(int(std::floor(scenePos.x() / m_cellPixels)),
+                  int(std::floor(scenePos.y() / m_cellPixels)));
+}
+
+int MapCanvas::buildingIdAt(const QPoint &cell) const
+{
+    if (!m_project) {
+        return 0;
+    }
+
+    for (const Building &b : m_project->buildings()) {
+        if (b.cell == cell) {
+            return b.id;
+        }
+    }
+    return 0;
+}
+
 void MapCanvas::mousePressEvent(QMouseEvent *event)
 {
+    if (!m_project) {
+        QGraphicsView::mousePressEvent(event);
+        return;
+    }
+
+    const QPoint cell = cellAt(event->pos());
+
+    if (event->button() == Qt::RightButton) {
+        if (m_mode == Mode::Move && m_moveSourceId != 0) {
+            m_moveSourceId = 0;
+            rebuildScene();
+            return;
+        }
+
+        const int id = buildingIdAt(cell);
+        if (id != 0) {
+            if (id == m_selectedId) {
+                m_selectedId = 0;
+                emit selectionChanged(0);
+            }
+            m_project->removeBuilding(id);
+        }
+        return;
+    }
+
     if (event->button() != Qt::LeftButton) {
         QGraphicsView::mousePressEvent(event);
         return;
     }
 
-    const QPointF scenePos = mapToScene(event->pos());
-    const int col = int(std::floor(scenePos.x() / m_cellPixels));
-    const int row = int(std::floor(scenePos.y() / m_cellPixels));
+    switch (m_mode) {
+    case Mode::Place:
+        m_project->addBuilding(cell, m_currentType, m_currentColor);
+        break;
 
-    m_model->togglePoint(row, col, m_currentColor);
+    case Mode::Select: {
+        const int id = buildingIdAt(cell);
+        m_selectedId = id;
+        emit selectionChanged(id);
+        rebuildScene();
+        break;
+    }
+
+    case Mode::Move:
+        if (m_moveSourceId == 0) {
+            const int id = buildingIdAt(cell);
+            if (id != 0) {
+                m_moveSourceId = id;
+                rebuildScene();
+            }
+        } else {
+            // Clear the source before moving: MapProject::moveBuilding() emits
+            // changed() synchronously, which would otherwise redraw the moved
+            // building with the "picked up" highlight still showing.
+            const int sourceId = m_moveSourceId;
+            m_moveSourceId = 0;
+            if (!m_project->moveBuilding(sourceId, cell)) {
+                m_moveSourceId = sourceId;
+            }
+            rebuildScene();
+        }
+        break;
+    }
+}
+
+void MapCanvas::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Escape && m_moveSourceId != 0) {
+        m_moveSourceId = 0;
+        rebuildScene();
+        return;
+    }
+
+    QGraphicsView::keyPressEvent(event);
 }
 
 void MapCanvas::resizeEvent(QResizeEvent *event)
 {
     QGraphicsView::resizeEvent(event);
+    if (!m_userZoomed) {
+        fitGrid();
+    }
+}
+
+void MapCanvas::wheelEvent(QWheelEvent *event)
+{
+    if (event->angleDelta().y() == 0) {
+        QGraphicsView::wheelEvent(event);
+        return;
+    }
+
+    const double factor = event->angleDelta().y() > 0 ? kZoomStep : 1.0 / kZoomStep;
+    const double newScale = transform().m11() * factor;
+
+    if (newScale < kMinZoom || newScale > kMaxZoom) {
+        return;
+    }
+
+    m_userZoomed = true;
+    scale(factor, factor);
+}
+
+void MapCanvas::handleMapSizeChanged()
+{
+    m_userZoomed = false;
     fitGrid();
 }
 
@@ -109,7 +272,7 @@ void MapCanvas::rebuildScene()
 {
     m_scene->clear();
 
-    const int size = m_model->mapSize();
+    const int size = m_project ? m_project->mapSize() : MapGeometry::kMaxMapSize;
     const qreal extent = size * m_cellPixels;
 
     m_scene->setSceneRect(0.0, 0.0, extent, extent);
@@ -127,19 +290,61 @@ void MapCanvas::rebuildScene()
     borderPen.setCosmetic(true);
     m_scene->addRect(0.0, 0.0, extent, extent, borderPen);
 
+    if (!m_project) {
+        return;
+    }
+
+    const SymmetryModel &symmetry = m_project->symmetry();
+    QPen symmetryPen(QColor(120, 120, 220));
+    symmetryPen.setCosmetic(true);
+    symmetryPen.setStyle(Qt::DashLine);
+    symmetryPen.setWidthF(1.5);
+
+    if (symmetry.mirrorX) {
+        const qreal mid = extent / 2.0;
+        m_scene->addLine(mid, 0.0, mid, extent, symmetryPen);
+    }
+    if (symmetry.mirrorY) {
+        const qreal mid = extent / 2.0;
+        m_scene->addLine(0.0, mid, extent, mid, symmetryPen);
+    }
+    if (symmetry.mirrorDiag1) {
+        m_scene->addLine(0.0, 0.0, extent, extent, symmetryPen);
+    }
+    if (symmetry.mirrorDiag2) {
+        m_scene->addLine(0.0, extent, extent, 0.0, symmetryPen);
+    }
+
     const qreal dotMargin = m_cellPixels * 0.15;
     const qreal dotSize = m_cellPixels - 2.0 * dotMargin;
 
-    const QVector<MapPoint> &points = m_model->points();
-    for (int i = 0; i < points.size(); ++i) {
-        const MapPoint &p = points.at(i);
-        const qreal x = p.col * m_cellPixels + dotMargin;
-        const qreal y = p.row * m_cellPixels + dotMargin;
-        m_scene->addEllipse(x, y, dotSize, dotSize,
-                            QPen(Qt::NoPen), QBrush(paletteColor(p.colorIndex)));
-    }
+    QPen groupPen(QColor(60, 60, 60));
+    groupPen.setCosmetic(true);
 
-    fitGrid();
+    QPen selectedPen(QColor(255, 255, 255));
+    selectedPen.setWidth(2);
+    selectedPen.setCosmetic(true);
+
+    QPen moveSourcePen(QColor(255, 255, 255));
+    moveSourcePen.setWidth(2);
+    moveSourcePen.setCosmetic(true);
+    moveSourcePen.setStyle(Qt::DashLine);
+
+    for (const Building &b : m_project->buildings()) {
+        const qreal x = b.cell.x() * m_cellPixels + dotMargin;
+        const qreal y = b.cell.y() * m_cellPixels + dotMargin;
+
+        QPen pen(Qt::NoPen);
+        if (b.id == m_moveSourceId) {
+            pen = moveSourcePen;
+        } else if (b.id == m_selectedId) {
+            pen = selectedPen;
+        } else if (b.symmetryGroupId >= 0) {
+            pen = groupPen;
+        }
+
+        m_scene->addEllipse(x, y, dotSize, dotSize, pen, QBrush(paletteColor(b.colorIndex)));
+    }
 }
 
 void MapCanvas::fitGrid()

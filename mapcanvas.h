@@ -1,6 +1,6 @@
 /**
  * @file mapcanvas.h
- * @brief QGraphicsView that renders the map grid and edits points on click.
+ * @brief QGraphicsView that renders a MapProject and edits it on click.
  */
 
 #ifndef MAPCANVAS_H
@@ -8,15 +8,17 @@
 
 #include <QGraphicsView>
 
-class MapModel;
+class MapProject;
 class QGraphicsScene;
+class QWheelEvent;
 
 /**
- * @brief Interactive grid view for placing points on a prebuild map.
+ * @brief Interactive grid view for the game-object map.
  *
- * The canvas owns a MapModel and keeps a QGraphicsScene in sync with it: it
- * draws the grid lines and one filled dot per placed point. A left click
- * toggles a point in the cell under the cursor using the current color index.
+ * Binds to a MapProject: it draws the grid and one marker per building, and
+ * translates mouse clicks into project edits according to the current Mode.
+ * A right click always removes the building (and its symmetry group) under
+ * the cursor, regardless of mode.
  */
 class MapCanvas : public QGraphicsView
 {
@@ -24,53 +26,89 @@ class MapCanvas : public QGraphicsView
 
 public:
     /**
-     * @brief Constructs the canvas together with its backing model and scene.
+     * @brief Interaction mode selected by the map toolbar.
+     */
+    enum class Mode {
+        Place,   /**< Left click places a building of the current type. */
+        Select,  /**< Left click selects a building for the inspector. */
+        Move,    /**< First click picks a building, second click moves it. */
+    };
+
+    /**
+     * @brief Constructs an empty canvas with no project bound.
      * @param[in] parent Parent widget, or nullptr.
      */
     explicit MapCanvas(QWidget *parent = nullptr);
 
     /**
-     * @brief The model backing this canvas.
-     * @return Non-owning pointer to the MapModel; never nullptr.
+     * @brief Binds the project this canvas displays and edits.
+     * @param[in] project Project to show; ownership stays with the caller.
      */
-    MapModel *model() const;
+    void setProject(MapProject *project);
 
     /**
-     * @brief Palette color for a given index.
+     * @brief Palette color for a marker index.
      * @param[in] index Palette slot; wrapped into range when out of bounds.
-     * @return The color used to fill points of that index.
+     * @return The fill color for markers of that index.
      */
     static QColor paletteColor(int index);
 
 public slots:
     /**
-     * @brief Forwards a new grid size to the model.
-     * @param[in] size New edge length in cells.
+     * @brief Switches the interaction mode; clears any pending move source.
+     * @param[in] mode New mode.
      */
-    void setMapSize(int size);
+    void setMode(Mode mode);
 
     /**
-     * @brief Sets the color index applied to points created by later clicks.
+     * @brief Sets the building type placed by later left clicks in Place mode.
+     * @param[in] typeId Building type id from the catalog.
+     */
+    void setCurrentType(const QString &typeId);
+
+    /**
+     * @brief Sets the palette slot applied to buildings created by later clicks.
      * @param[in] index Palette slot; stored as-is.
      */
     void setCurrentColor(int index);
 
+signals:
+    /**
+     * @brief Emitted after the Select-mode selection changes.
+     * @param[in] buildingId Id of the newly selected building, or 0 for none.
+     */
+    void selectionChanged(int buildingId);
+
 protected:
     /**
-     * @brief Toggles the point under the cursor on a left click.
+     * @brief Handles placement, selection and move clicks per the current mode.
      * @param[in,out] event The mouse event delivered by Qt.
      */
     void mousePressEvent(QMouseEvent *event) override;
 
     /**
-     * @brief Keeps the whole grid fitted to the viewport on resize.
+     * @brief Cancels a pending move source on Escape.
+     * @param[in,out] event The key event delivered by Qt.
+     */
+    void keyPressEvent(QKeyEvent *event) override;
+
+    /**
+     * @brief Keeps the whole grid fitted to the viewport on resize, unless the
+     *        user has since zoomed manually.
      * @param[in,out] event The resize event delivered by Qt.
      */
     void resizeEvent(QResizeEvent *event) override;
 
+    /**
+     * @brief Zooms the view around the cursor position.
+     * @param[in,out] event The wheel event delivered by Qt.
+     */
+    void wheelEvent(QWheelEvent *event) override;
+
 private:
     /**
-     * @brief Rebuilds every scene item from the current model state.
+     * @brief Rebuilds every scene item (grid, symmetry guides, buildings) from
+     *        the current project state. Does not change the view's zoom.
      */
     void rebuildScene();
 
@@ -79,10 +117,34 @@ private:
      */
     void fitGrid();
 
+    /**
+     * @brief Resets manual zoom and re-fits after the grid size changes.
+     */
+    void handleMapSizeChanged();
+
+    /**
+     * @brief Maps a viewport position to a grid cell.
+     * @param[in] viewPos Position in viewport pixels.
+     * @return The cell under @p viewPos; may be outside the grid bounds.
+     */
+    QPoint cellAt(const QPoint &viewPos) const;
+
+    /**
+     * @brief Id of the building whose cell equals @p cell.
+     * @param[in] cell Grid cell to test.
+     * @return The building id, or 0 when the cell is empty.
+     */
+    int buildingIdAt(const QPoint &cell) const;
+
     QGraphicsScene *m_scene;
-    MapModel *m_model;
+    MapProject *m_project;
+    Mode m_mode;
+    QString m_currentType;
     int m_currentColor;
+    int m_selectedId;
+    int m_moveSourceId;
     qreal m_cellPixels;
+    bool m_userZoomed;
 };
 
 #endif // MAPCANVAS_H

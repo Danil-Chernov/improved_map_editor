@@ -6,35 +6,27 @@ User-facing UI strings may be Russian (Linguist: `prebuild_map_editor_ru_RU.ts`)
 
 ---
 
-## GUI: Qt Designer first
+## GUI: `.ui` files are the source of truth, Designer is the review tool
 
-The user owns the look of the UI and builds it in **Qt Designer** (`.ui` files). Do not invent a parallel layout in C++ (`move()`, `setGeometry()`, nested `QVBoxLayout` in constructors) unless a widget cannot exist in Designer (custom `QWidget` subclasses, `QGraphicsView` scene code, runtime-only items).
+The UI lives entirely in **`.ui` XML** (Qt Designer's file format). Do not invent a parallel layout in C++ (`move()`, `setGeometry()`, nested `QVBoxLayout` built up in constructors) unless a widget cannot exist in Designer (custom `QWidget` subclasses, `QGraphicsView` scene code, runtime-only items). This holds regardless of who last edited the `.ui` file — the point is that the interface stays visually inspectable and editable in Qt Designer at all times, never only reconstructable by reading C++.
 
 ### What the agent must do
 
-1. **Describe Designer steps** in the chat: which `.ui` file, parent widget, widget class, **objectName**, layout, signals to connect. Be specific enough that the user can reproduce the layout without guessing.
-2. **Prefer letting the user apply those steps** so they control spacing, docks, and visual polish.
-3. **If the agent can edit `.ui` XML reliably** (small, mechanical changes: add a named widget, set a property, wrap in a layout that already exists), it may do so **and still list the equivalent Designer actions** so the user can verify in Designer.
-4. **Do not** replace a hand-tuned `.ui` with a from-scratch rewrite unless the user asked for that.
+1. **The agent edits `mainwindow.ui` (and any future `.ui` file) directly** — adding widgets, layouts, and properties as mechanical XML changes — rather than waiting for the user to add them by hand in Designer first.
+2. **After editing, report exactly what was added**: parent widget, new widget class + **objectName**, layout, default property values, and which signals get wired in C++. The user reviews and adjusts the result visually in Qt Designer — spacing, sizes, wording, ordering are still theirs to tune.
+3. **Do not** replace a hand-tuned `.ui` with a from-scratch rewrite; extend the existing tree in place.
+4. If a piece of UI genuinely cannot be expressed in `.ui` XML (a custom-drawn scene, a runtime-generated list of rows), say so explicitly instead of silently reaching for procedural C++ construction.
 
 ### Naming and wiring
 
-- Set a stable **objectName** in Designer (`mapView`, `btnExportMap`, `chkSymmetryX`). Use these names in code.
+- Give every new widget a stable **objectName** (`mapView`, `btnExportMap`, `chkSymmetryX`) before using it in code.
 - Prefer auto-connect slots: `on_<objectName>_<signal>` in the window class (e.g. `on_btnExportMap_clicked()`).
-- Custom widgets: promote in Designer (`QWidget` → `MapCanvas`); implement the class in its own `.h`/`.cpp`. Do not draw the whole editor inside `MainWindow` with raw painters unless there is no other option.
-- Logic stays in C++ (model, export, symmetry). `.ui` is structure and widgets only.
+- Custom widgets: promote in the `.ui` (`<customwidgets>` block, base class `QWidget`/`QGraphicsView`/etc.); implement the class in its own `.h`/`.cpp`. Do not draw the whole editor inside `MainWindow` with raw painters unless there is no other option.
+- Logic stays in C++ (model, export, symmetry). `.ui` is structure and widgets only — no business logic in slot bodies beyond calling into `core/`.
 
-### Split workflow (shell vs fill)
+### Batching
 
-The user often has **Qt Designer / Qt Creator open in parallel**. Default split:
-
-1. **User** builds **large interface shells** in Designer: windows, docks, splitters, tab widgets, empty tab pages, placeholder widgets, menus. They own spacing, sizes, and visual hierarchy.
-2. **Agent** waits until the shell exists (or the user says a form is ready), then **fills C++**: model, slots, promote-to-custom-widget, scene/canvas code, export. The agent does **not** pre-populate every leaf control in `.ui` unless the user asked for that batch.
-3. **Leaf widgets** (buttons, checkboxes, lists on a single tab) are requested in **small batches**. The user adds them in Designer; the agent wires `on_<objectName>_<signal>` afterwards.
-
-When starting a new screen, the agent first lists only the **shell** (parents, layouts, `objectName`s of containers). Fine-grained controls come in a follow-up after the user confirms the shell.
-
-If a control is missing, **stop and tell the user exactly what to add in Designer**. Do not stub a fake button in code that is invisible in the form. Do not fill an empty tab with C++-created widgets just to "move faster".
+Add one coherent screen/feature's worth of widgets per turn (e.g. "symmetry tab controls", not "every tab in the app"), and list the additions in the same message so the user can catch anything they'd rather have laid out differently before more C++ is wired against it.
 
 ---
 
