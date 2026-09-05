@@ -6,12 +6,14 @@
 #include "mapcanvas.h"
 
 #include <QBrush>
+#include <QFontMetrics>
 #include <QGraphicsScene>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
 #include <QResizeEvent>
+#include <QScrollBar>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -50,6 +52,29 @@ const double kMinZoom = 0.15;
 /** @brief Largest allowed cumulative zoom factor. */
 const double kMaxZoom = 12.0;
 
+/** @brief Width in device pixels of the coordinate ruler strip. */
+const int kRulerMargin = 18;
+
+/** @brief Upper bound on how many tick labels are drawn per axis. */
+const int kMaxTicks = 10;
+
+/**
+ * @brief Picks a round tick spacing that keeps the label count under kMaxTicks.
+ * @param[in] mapSize Grid edge length in cells.
+ * @return Spacing between consecutive tick marks, in cells.
+ */
+int tickStep(int mapSize)
+{
+    static const int candidates[] = { 1, 2, 4, 5, 8, 10, 16, 20, 25, 32, 40, 50, 64 };
+
+    for (int step : candidates) {
+        if (mapSize / step <= kMaxTicks) {
+            return step;
+        }
+    }
+    return 64;
+}
+
 }  // namespace
 
 MapCanvas::MapCanvas(QWidget *parent)
@@ -62,7 +87,8 @@ MapCanvas::MapCanvas(QWidget *parent)
     , m_selectedId(0)
     , m_moveSourceId(0)
     , m_cellPixels(kCellPixels)
-    , m_userZoomed(false)
+    , m_manualNavigation(false)
+    , m_panning(false)
 {
     setScene(m_scene);
     setRenderHint(QPainter::Antialiasing, true);
@@ -72,6 +98,13 @@ MapCanvas::MapCanvas(QWidget *parent)
     setFocusPolicy(Qt::StrongFocus);
     setTransformationAnchor(QGraphicsView::AnchorUnderMouse);
     setResizeAnchor(QGraphicsView::AnchorViewCenter);
+
+    // The coordinate ruler in paintEvent()/drawCoordinateRuler() repaints the
+    // full viewport border every frame. QGraphicsView's default scroll
+    // optimization blits existing pixels and only repaints the newly exposed
+    // strip when panning, which would leave stale ruler digits smeared across
+    // the view. Force a full repaint every time instead.
+    setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
 
     rebuildScene();
     fitGrid();
@@ -90,7 +123,7 @@ void MapCanvas::setProject(MapProject *project)
     m_project = project;
     m_selectedId = 0;
     m_moveSourceId = 0;
-    m_userZoomed = false;
+    m_manualNavigation = false;
 
     if (m_project) {
         connect(m_project, &MapProject::changed, this, &MapCanvas::rebuildScene);
@@ -160,6 +193,14 @@ int MapCanvas::buildingIdAt(const QPoint &cell) const
 
 void MapCanvas::mousePressEvent(QMouseEvent *event)
 {
+    if (event->button() == Qt::MiddleButton) {
+        m_panning = true;
+        m_manualNavigation = true;
+        m_lastPanPos = event->pos();
+        setCursor(Qt::ClosedHandCursor);
+        return;
+    }
+
     if (!m_project) {
         QGraphicsView::mousePressEvent(event);
         return;
@@ -225,6 +266,30 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
     }
 }
 
+void MapCanvas::mouseMoveEvent(QMouseEvent *event)
+{
+    if (m_panning) {
+        const QPoint delta = event->pos() - m_lastPanPos;
+        m_lastPanPos = event->pos();
+        horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
+        verticalScrollBar()->setValue(verticalScrollBar()->value() - delta.y());
+        return;
+    }
+
+    QGraphicsView::mouseMoveEvent(event);
+}
+
+void MapCanvas::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::MiddleButton && m_panning) {
+        m_panning = false;
+        unsetCursor();
+        return;
+    }
+
+    QGraphicsView::mouseReleaseEvent(event);
+}
+
 void MapCanvas::keyPressEvent(QKeyEvent *event)
 {
     if (event->key() == Qt::Key_Escape && m_moveSourceId != 0) {
@@ -239,7 +304,7 @@ void MapCanvas::keyPressEvent(QKeyEvent *event)
 void MapCanvas::resizeEvent(QResizeEvent *event)
 {
     QGraphicsView::resizeEvent(event);
-    if (!m_userZoomed) {
+    if (!m_manualNavigation) {
         fitGrid();
     }
 }
@@ -258,14 +323,60 @@ void MapCanvas::wheelEvent(QWheelEvent *event)
         return;
     }
 
-    m_userZoomed = true;
+    m_manualNavigation = true;
     scale(factor, factor);
 }
 
 void MapCanvas::handleMapSizeChanged()
 {
-    m_userZoomed = false;
+    m_manualNavigation = false;
     fitGrid();
+}
+
+void MapCanvas::paintEvent(QPaintEvent *event)
+{
+    QGraphicsView::paintEvent(event);
+
+    if (!m_project) {
+        return;
+    }
+
+    QPainter painter(viewport());
+    drawCoordinateRuler(painter);
+}
+
+void MapCanvas::drawCoordinateRuler(QPainter &painter)
+{
+    const int size = m_project->mapSize();
+    const int step = tickStep(size);
+    const QRect area = viewport()->rect();
+
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.fillRect(QRect(area.left(), area.top(), area.width(), kRulerMargin),
+                     QColor(255, 255, 255, 190));
+    painter.fillRect(QRect(area.left(), area.top(), kRulerMargin, area.height()),
+                     QColor(255, 255, 255, 190));
+
+    painter.setPen(QColor(70, 70, 70));
+    const QFontMetrics metrics = painter.fontMetrics();
+
+    for (int v = 0; v <= size; v += step) {
+        const int x = mapFromScene(QPointF(v * m_cellPixels, 0.0)).x();
+        if (x < kRulerMargin || x > area.width()) {
+            continue;
+        }
+        const QString label = QString::number(v);
+        painter.drawText(x - metrics.horizontalAdvance(label) / 2, kRulerMargin - 4, label);
+    }
+
+    for (int v = 0; v <= size; v += step) {
+        const int y = mapFromScene(QPointF(0.0, v * m_cellPixels)).y();
+        if (y < kRulerMargin || y > area.height()) {
+            continue;
+        }
+        const QString label = QString::number(v);
+        painter.drawText(2, y + metrics.ascent() / 2, label);
+    }
 }
 
 void MapCanvas::rebuildScene()

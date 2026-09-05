@@ -10,6 +10,8 @@
 
 class MapProject;
 class QGraphicsScene;
+class QPaintEvent;
+class QPainter;
 class QWheelEvent;
 
 /**
@@ -18,7 +20,8 @@ class QWheelEvent;
  * Binds to a MapProject: it draws the grid and one marker per building, and
  * translates mouse clicks into project edits according to the current Mode.
  * A right click always removes the building (and its symmetry group) under
- * the cursor, regardless of mode.
+ * the cursor, regardless of mode. The mouse wheel zooms and a middle-button
+ * drag pans, independent of the active Mode.
  */
 class MapCanvas : public QGraphicsView
 {
@@ -81,10 +84,23 @@ signals:
 
 protected:
     /**
-     * @brief Handles placement, selection and move clicks per the current mode.
+     * @brief Handles placement, selection and move clicks per the current mode,
+     *        or starts a pan drag on a middle-button press.
      * @param[in,out] event The mouse event delivered by Qt.
      */
     void mousePressEvent(QMouseEvent *event) override;
+
+    /**
+     * @brief Scrolls the view while a middle-button pan drag is active.
+     * @param[in,out] event The mouse event delivered by Qt.
+     */
+    void mouseMoveEvent(QMouseEvent *event) override;
+
+    /**
+     * @brief Ends a middle-button pan drag.
+     * @param[in,out] event The mouse event delivered by Qt.
+     */
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
     /**
      * @brief Cancels a pending move source on Escape.
@@ -94,7 +110,7 @@ protected:
 
     /**
      * @brief Keeps the whole grid fitted to the viewport on resize, unless the
-     *        user has since zoomed manually.
+     *        user has since navigated (zoomed or panned) manually.
      * @param[in,out] event The resize event delivered by Qt.
      */
     void resizeEvent(QResizeEvent *event) override;
@@ -104,6 +120,12 @@ protected:
      * @param[in,out] event The wheel event delivered by Qt.
      */
     void wheelEvent(QWheelEvent *event) override;
+
+    /**
+     * @brief Paints the scene, then a fixed-size coordinate ruler on top.
+     * @param[in,out] event The paint event delivered by Qt.
+     */
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     /**
@@ -118,9 +140,16 @@ private:
     void fitGrid();
 
     /**
-     * @brief Resets manual zoom and re-fits after the grid size changes.
+     * @brief Resets manual navigation and re-fits after the grid size changes.
      */
     void handleMapSizeChanged();
+
+    /**
+     * @brief Draws cell-coordinate numbers along the top and left viewport
+     *        edges, in fixed device pixels so they stay legible at any zoom.
+     * @param[in,out] painter Painter already bound to the viewport widget.
+     */
+    void drawCoordinateRuler(QPainter &painter);
 
     /**
      * @brief Maps a viewport position to a grid cell.
@@ -144,7 +173,9 @@ private:
     int m_selectedId;
     int m_moveSourceId;
     qreal m_cellPixels;
-    bool m_userZoomed;
+    bool m_manualNavigation;
+    bool m_panning;
+    QPoint m_lastPanPos;
 };
 
 #endif // MAPCANVAS_H
