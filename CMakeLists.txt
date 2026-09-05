@@ -11,6 +11,7 @@ qt_add_library(prebuild_map_core STATIC
     core/mapgeometry.h
     core/defender.h
     core/building.h
+    core/startpoint.h
     core/symmetrymodel.cpp
     core/symmetrymodel.h
     core/mapproject.cpp
@@ -75,4 +76,8 @@ if(BUILD_TESTING)
     qt_add_executable(tst_symmetrymodel tests/tst_symmetrymodel.cpp)
     target_link_libraries(tst_symmetrymodel PRIVATE Qt::Test prebuild_map_core)
     add_test(NAME tst_symmetrymodel COMMAND tst_symmetrymodel)
+
+    qt_add_executable(tst_mapproject tests/tst_mapproject.cpp)
+    target_link_libraries(tst_mapproject PRIVATE Qt::Test prebuild_map_core)
+    add_test(NAME tst_mapproject COMMAND tst_mapproject)
 endif()

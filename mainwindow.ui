@@ -51,7 +51,7 @@
        <widget class="QWidget" name="mapColumn" native="true">
         <layout class="QVBoxLayout" name="mapLayout" stretch="0,1">
          <item>
-          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,0,0,0">
+          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,0,0,0,0">
            <item>
             <widget class="QLabel" name="labelMapSize">
              <property name="text">
@@ -102,6 +102,19 @@
             <widget class="QToolButton" name="btnModeMove">
              <property name="text">
               <string>Перемещение</string>
+             </property>
+             <property name="checkable">
+              <bool>true</bool>
+             </property>
+             <attribute name="buttonGroup">
+              <string notr="true">modeButtonGroup</string>
+             </attribute>
+            </widget>
+           </item>
+           <item>
+            <widget class="QToolButton" name="btnModeStartPoint">
+             <property name="text">
+              <string>Старт</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -314,6 +327,153 @@
           <attribute name="title">
            <string>Старты</string>
           </attribute>
+          <layout class="QVBoxLayout" name="startPointsLayout">
+           <item>
+            <layout class="QHBoxLayout" name="newStartGroupRow">
+             <item>
+              <widget class="QLabel" name="labelNewStartGroup">
+               <property name="text">
+                <string>Группа для новых точек:</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QComboBox" name="cmbNewStartGroup">
+               <item>
+                <property name="text">
+                 <string>0</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>1</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>2</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>3</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>4</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>5</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>6</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>7</string>
+                </property>
+               </item>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelStartPointsList">
+             <property name="text">
+              <string>Список стартовых точек:</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QListWidget" name="listStartPoints"/>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="editStartGroupRow">
+             <item>
+              <widget class="QLabel" name="labelEditStartGroup">
+               <property name="text">
+                <string>Группа выбранной:</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QComboBox" name="cmbEditStartGroup">
+               <item>
+                <property name="text">
+                 <string>0</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>1</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>2</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>3</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>4</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>5</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>6</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>7</string>
+                </property>
+               </item>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="startPointButtonsRow">
+             <item>
+              <widget class="QPushButton" name="btnRemoveStartPoint">
+               <property name="text">
+                <string>Удалить выбранную</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btnClearStartPoints">
+               <property name="text">
+                <string>Очистить все</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <widget class="QLabel" name="lblStartPointsInfo">
+             <property name="text">
+              <string>Стартовых точек: 0 (макс. 8)</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
          </widget>
          <widget class="QWidget" name="tabUnusedStarts">
           <attribute name="title">
@@ -324,6 +484,46 @@
           <attribute name="title">
            <string>Переместить</string>
           </attribute>
+          <layout class="QVBoxLayout" name="moveLayout">
+           <item>
+            <widget class="QLabel" name="labelMoveHint">
+             <property name="text">
+              <string>Выберите здание, затем кликните новое место на карте:</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QListWidget" name="listAllBuildings"/>
+           </item>
+           <item>
+            <widget class="QLabel" name="lblMoveInfo">
+             <property name="text">
+              <string>Ничего не выбрано</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="moveButtonsRow">
+             <item>
+              <widget class="QPushButton" name="btnMoveSelected">
+               <property name="text">
+                <string>Переместить выбранное</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btnCancelMove">
+               <property name="text">
+                <string>Отменить перемещение</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+          </layout>
          </widget>
         </widget>
         <widget class="QTabWidget" name="toolTabs">

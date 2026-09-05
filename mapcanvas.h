@@ -20,11 +20,11 @@ class QWheelEvent;
 /**
  * @brief Interactive grid view for the game-object map.
  *
- * Binds to a MapProject: it draws the grid and one marker per building, and
- * translates mouse clicks into project edits according to the current Mode.
- * A right click always removes the building (and its symmetry group) under
- * the cursor, regardless of mode. The mouse wheel zooms and a middle-button
- * drag pans, independent of the active Mode.
+ * Binds to a MapProject: it draws the grid and one marker per building and
+ * start point, and translates mouse clicks into project edits according to
+ * the current Mode. A right click always removes whatever building or start
+ * point is under the cursor, regardless of mode. The mouse wheel zooms and a
+ * middle-button drag pans, independent of the active Mode.
  */
 class MapCanvas : public QGraphicsView
 {
@@ -35,9 +35,10 @@ public:
      * @brief Interaction mode selected by the map toolbar.
      */
     enum class Mode {
-        Place,   /**< Left click places a building of the current type. */
-        Select,  /**< Left click selects a building for the inspector. */
-        Move,    /**< First click picks a building, second click moves it. */
+        Place,       /**< Left click places a building of the current type. */
+        Select,      /**< Left click selects a building for the inspector. */
+        Move,        /**< First click picks a building, second click moves it. */
+        StartPoint,  /**< Left click places a start point of the current group. */
     };
 
     /**
@@ -84,6 +85,32 @@ public slots:
      *            (and its symmetric copies).
      */
     void setCurrentDefenders(const QVector<Defender> &defenders);
+
+    /**
+     * @brief Sets the player/team group applied to start points placed by
+     *        later clicks in StartPoint mode.
+     * @param[in] group Group id, 0-7; stored as-is.
+     */
+    void setCurrentStartGroup(int group);
+
+    /**
+     * @brief Selects a building (as if clicked in Select mode) and emits
+     *        selectionChanged(). Used to drive selection from the tool panel.
+     * @param[in] id Building id, or 0 to clear the selection.
+     */
+    void setSelectedBuilding(int id);
+
+    /**
+     * @brief Switches to Move mode with @p id already picked up, so the next
+     *        canvas click drops it (and its symmetry group) at the target.
+     * @param[in] id Building id to move; ignored if no such building exists.
+     */
+    void beginMove(int id);
+
+    /**
+     * @brief Drops any picked-up building without moving it.
+     */
+    void cancelMove();
 
 signals:
     /**
@@ -140,8 +167,8 @@ protected:
 private:
     /**
      * @brief Rebuilds every scene item (grid, centre axes, symmetry guides,
-     *        buildings) from the current project state. Does not change the
-     *        view's zoom.
+     *        buildings, start points) from the current project state. Does
+     *        not change the view's zoom.
      */
     void rebuildScene();
 
@@ -176,12 +203,20 @@ private:
      */
     int buildingIdAt(const QPoint &cell) const;
 
+    /**
+     * @brief Id of the start point whose cell equals @p cell.
+     * @param[in] cell Grid cell to test.
+     * @return The start point id, or 0 when the cell is empty.
+     */
+    int startPointIdAt(const QPoint &cell) const;
+
     QGraphicsScene *m_scene;
     MapProject *m_project;
     Mode m_mode;
     QString m_currentType;
     int m_currentColor;
     QVector<Defender> m_currentDefenders;
+    int m_currentStartGroup;
     int m_selectedId;
     int m_moveSourceId;
     qreal m_cellPixels;

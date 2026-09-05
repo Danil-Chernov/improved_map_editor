@@ -10,21 +10,26 @@
 #include <QVector>
 
 #include "building.h"
+#include "startpoint.h"
 #include "symmetrymodel.h"
 
 /**
  * @brief In-memory model of a prebuild map's game objects.
  *
- * Owns the grid size, the active symmetry rules and the list of placed
- * buildings. All mutation goes through the slots below so that views stay in
- * sync via the signals; no widget code manipulates the containers directly.
- * This class depends only on Qt Core and is unit tested without a GUI.
+ * Owns the grid size, the active symmetry rules, and the placed buildings and
+ * start points. All mutation goes through the slots below so that views stay
+ * in sync via the signals; no widget code manipulates the containers
+ * directly. This class depends only on Qt Core and is unit tested without a
+ * GUI.
  */
 class MapProject : public QObject
 {
     Q_OBJECT
 
 public:
+    /** @brief Largest number of start points the map may hold. */
+    static constexpr int kMaxStartPoints = 8;
+
     /**
      * @brief Constructs an empty project at the maximum grid size.
      * @param[in] parent Owning QObject, or nullptr.
@@ -55,6 +60,19 @@ public:
      * @return Pointer to the building, or nullptr when no building has that id.
      */
     const Building *building(int id) const;
+
+    /**
+     * @brief All placed start points, in creation order.
+     * @return Reference to the internal list.
+     */
+    const QVector<StartPoint> &startPoints() const;
+
+    /**
+     * @brief Finds a start point by id.
+     * @param[in] id Identifier returned by addStartPoint().
+     * @return Pointer to the start point, or nullptr when no id matches.
+     */
+    const StartPoint *startPoint(int id) const;
 
 public slots:
     /**
@@ -93,10 +111,15 @@ public slots:
     bool removeBuilding(int id);
 
     /**
-     * @brief Moves a single building to another cell.
+     * @brief Moves a building to another cell, dragging its whole symmetry
+     *        group along by the same offset.
      * @param[in] id Identifier of the building to move.
-     * @param[in] cell Target cell; must be in bounds and unoccupied.
-     * @return true if the building was moved.
+     * @param[in] cell Target cell for @p id. Every member of its symmetry
+     *            group is shifted by (cell - current cell of @p id).
+     * @return true if the move was applied. It is rejected (nothing changes)
+     *         when any group member would leave the grid or land on a
+     *         building outside the group. A standalone building is treated as
+     *         a group of one.
      */
     bool moveBuilding(int id, const QPoint &cell);
 
@@ -104,6 +127,38 @@ public slots:
      * @brief Removes every building. Grid size and symmetry are left unchanged.
      */
     void clear();
+
+    /**
+     * @brief Places a start point and its symmetric copies.
+     * @param[in] cell Grid cell the user clicked.
+     * @param[in] group Player/team group id, 0-7, stored on every copy.
+     * @return Ids of the start points created. Copies that would land on a
+     *         cell already holding a start point are skipped, and the total
+     *         count is capped at kMaxStartPoints; the result is empty once
+     *         that cap is already reached or the cell is out of bounds.
+     */
+    QVector<int> addStartPoint(const QPoint &cell, int group);
+
+    /**
+     * @brief Changes the group of a single start point.
+     * @param[in] id Identifier of the start point to update.
+     * @param[in] group New player/team group id, 0-7.
+     * @return true if a start point with that id was found and updated.
+     */
+    bool setStartPointGroup(int id, int group);
+
+    /**
+     * @brief Removes a single start point (not its siblings from the same
+     *        placement, unlike removeBuilding()).
+     * @param[in] id Identifier of the start point to remove.
+     * @return true if a start point with that id was found and removed.
+     */
+    bool removeStartPoint(int id);
+
+    /**
+     * @brief Removes every start point. Grid size and symmetry are unchanged.
+     */
+    void clearStartPoints();
 
 signals:
     /**
@@ -130,11 +185,29 @@ private:
      */
     bool occupied(const QPoint &cell) const;
 
+    /**
+     * @brief Whether a building outside a given symmetry group occupies @p cell.
+     * @param[in] cell Cell to test.
+     * @param[in] groupId Symmetry group to exclude, or -1 to exclude by id.
+     * @param[in] selfId Building id to exclude when @p groupId is -1.
+     * @return true if some other building sits on @p cell.
+     */
+    bool occupiedByOther(const QPoint &cell, int groupId, int selfId) const;
+
+    /**
+     * @brief The start point occupying @p cell, if any.
+     * @param[in] cell Cell to test.
+     * @return Pointer to the start point at that cell, or nullptr.
+     */
+    const StartPoint *startPointAt(const QPoint &cell) const;
+
     int m_mapSize;
     SymmetryModel m_symmetry;
     QVector<Building> m_buildings;
     int m_nextBuildingId;
     int m_nextSymmetryGroupId;
+    QVector<StartPoint> m_startPoints;
+    int m_nextStartPointId;
 };
 
 #endif // MAPPROJECT_H

@@ -12,6 +12,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#include <QPolygonF>
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QWheelEvent>
@@ -21,6 +22,7 @@
 #include "core/building.h"
 #include "core/mapgeometry.h"
 #include "core/mapproject.h"
+#include "core/startpoint.h"
 #include "core/symmetrymodel.h"
 
 namespace {
@@ -84,6 +86,7 @@ MapCanvas::MapCanvas(QWidget *parent)
     , m_mode(Mode::Place)
     , m_currentType(QStringLiteral("SmallCity"))
     , m_currentColor(0)
+    , m_currentStartGroup(0)
     , m_selectedId(0)
     , m_moveSourceId(0)
     , m_cellPixels(kCellPixels)
@@ -175,6 +178,40 @@ void MapCanvas::setCurrentDefenders(const QVector<Defender> &defenders)
     m_currentDefenders = defenders;
 }
 
+void MapCanvas::setCurrentStartGroup(int group)
+{
+    m_currentStartGroup = group;
+}
+
+void MapCanvas::setSelectedBuilding(int id)
+{
+    if (m_selectedId == id) {
+        return;
+    }
+
+    m_selectedId = id;
+    rebuildScene();
+    emit selectionChanged(id);
+}
+
+void MapCanvas::beginMove(int id)
+{
+    setMode(Mode::Move);
+
+    if (m_project && m_project->building(id) != nullptr) {
+        m_moveSourceId = id;
+        rebuildScene();
+    }
+}
+
+void MapCanvas::cancelMove()
+{
+    if (m_moveSourceId != 0) {
+        m_moveSourceId = 0;
+        rebuildScene();
+    }
+}
+
 QPoint MapCanvas::cellAt(const QPoint &viewPos) const
 {
     const QPointF scenePos = mapToScene(viewPos);
@@ -191,6 +228,20 @@ int MapCanvas::buildingIdAt(const QPoint &cell) const
     for (const Building &b : m_project->buildings()) {
         if (b.cell == cell) {
             return b.id;
+        }
+    }
+    return 0;
+}
+
+int MapCanvas::startPointIdAt(const QPoint &cell) const
+{
+    if (!m_project) {
+        return 0;
+    }
+
+    for (const StartPoint &sp : m_project->startPoints()) {
+        if (sp.cell == cell) {
+            return sp.id;
         }
     }
     return 0;
@@ -227,6 +278,12 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
                 emit selectionChanged(0);
             }
             m_project->removeBuilding(id);
+            return;
+        }
+
+        const int startId = startPointIdAt(cell);
+        if (startId != 0) {
+            m_project->removeStartPoint(startId);
         }
         return;
     }
@@ -241,13 +298,9 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
         m_project->addBuilding(cell, m_currentType, m_currentColor, m_currentDefenders);
         break;
 
-    case Mode::Select: {
-        const int id = buildingIdAt(cell);
-        m_selectedId = id;
-        emit selectionChanged(id);
-        rebuildScene();
+    case Mode::Select:
+        setSelectedBuilding(buildingIdAt(cell));
         break;
-    }
 
     case Mode::Move:
         if (m_moveSourceId == 0) {
@@ -267,6 +320,10 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
             }
             rebuildScene();
         }
+        break;
+
+    case Mode::StartPoint:
+        m_project->addStartPoint(cell, m_currentStartGroup);
         break;
     }
 }
@@ -466,6 +523,23 @@ void MapCanvas::rebuildScene()
         }
 
         m_scene->addEllipse(x, y, dotSize, dotSize, pen, QBrush(paletteColor(b.colorIndex)));
+    }
+
+    QPen startPen(QColor(20, 20, 20));
+    startPen.setCosmetic(true);
+    const QBrush startBrush(QColor(0, 190, 0));
+    const qreal triangleRadius = m_cellPixels * 0.4;
+
+    for (const StartPoint &sp : m_project->startPoints()) {
+        const qreal cx = sp.cell.x() * m_cellPixels + m_cellPixels / 2.0;
+        const qreal cy = sp.cell.y() * m_cellPixels + m_cellPixels / 2.0;
+
+        QPolygonF triangle;
+        triangle << QPointF(cx, cy - triangleRadius)
+                 << QPointF(cx - triangleRadius, cy + triangleRadius)
+                 << QPointF(cx + triangleRadius, cy + triangleRadius);
+
+        m_scene->addPolygon(triangle, startPen, startBrush);
     }
 }
 
