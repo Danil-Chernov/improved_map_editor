@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>CityGuardDialog</class>
+ <widget class="QDialog" name="CityGuardDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>460</width>
+    <height>460</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Охрана города</string>
+  </property>
+  <layout class="QVBoxLayout" name="dialogLayout">
+   <item>
+    <widget class="QLabel" name="hintLabel">
+     <property name="text">
+      <string>Выберите один или несколько вариантов охраны для каждого уровня (Ctrl+клик):</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="grpEasy">
+     <property name="title">
+      <string>Easy</string>
+     </property>
+     <layout class="QHBoxLayout" name="easyRow">
+      <item>
+       <widget class="QListWidget" name="listEasy">
+        <property name="selectionMode">
+         <enum>QAbstractItemView::SelectionMode::ExtendedSelection</enum>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btnAddEasy">
+        <property name="text">
+         <string>+</string>
+        </property>
+        <property name="maximumWidth">
+         <number>32</number>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="grpMedium">
+     <property name="title">
+      <string>Medium</string>
+     </property>
+     <layout class="QHBoxLayout" name="mediumRow">
+      <item>
+       <widget class="QListWidget" name="listMedium">
+        <property name="selectionMode">
+         <enum>QAbstractItemView::SelectionMode::ExtendedSelection</enum>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btnAddMedium">
+        <property name="text">
+         <string>+</string>
+        </property>
+        <property name="maximumWidth">
+         <number>32</number>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="grpHard">
+     <property name="title">
+      <string>Hard</string>
+     </property>
+     <layout class="QHBoxLayout" name="hardRow">
+      <item>
+       <widget class="QListWidget" name="listHard">
+        <property name="selectionMode">
+         <enum>QAbstractItemView::SelectionMode::ExtendedSelection</enum>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btnAddHard">
+        <property name="text">
+         <string>+</string>
+        </property>
+        <property name="maximumWidth">
+         <number>32</number>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttonBox">
+     <property name="standardButtons">
+      <set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Ok</set>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections>
+  <connection>
+   <sender>buttonBox</sender>
+   <signal>accepted()</signal>
+   <receiver>CityGuardDialog</receiver>
+   <slot>accept()</slot>
+  </connection>
+  <connection>
+   <sender>buttonBox</sender>
+   <signal>rejected()</signal>
+   <receiver>CityGuardDialog</receiver>
+   <slot>reject()</slot>
+  </connection>
+ </connections>
+</ui>

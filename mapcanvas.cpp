@@ -19,6 +19,7 @@
 #include <QtMath>
 
 #include "core/building.h"
+#include "core/city.h"
 #include "core/mapgeometry.h"
 #include "core/mapproject.h"
 #include "core/startpoint.h"
@@ -248,6 +249,20 @@ int MapCanvas::startPointIdAt(const QPoint &cell) const
     return 0;
 }
 
+int MapCanvas::cityIdAt(const QPoint &cell) const
+{
+    if (!m_project) {
+        return 0;
+    }
+
+    for (const City &c : m_project->cities()) {
+        if (c.cells.contains(cell)) {
+            return c.id;
+        }
+    }
+    return 0;
+}
+
 void MapCanvas::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::MiddleButton) {
@@ -285,6 +300,12 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
         const int startId = startPointIdAt(cell);
         if (startId != 0) {
             m_project->removeStartPoint(startId);
+            return;
+        }
+
+        const int cityId = cityIdAt(cell);
+        if (cityId != 0) {
+            m_project->removeCity(cityId);
         }
         return;
     }
@@ -325,6 +346,10 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
 
     case Mode::StartPoint:
         m_project->addStartPoint(cell, m_currentStartGroup);
+        break;
+
+    case Mode::City:
+        m_project->addCity(cell);
         break;
     }
 }
@@ -545,6 +570,20 @@ void MapCanvas::rebuildScene()
                  << QPointF(cx + triangleRadius, cy + triangleRadius);
 
         m_scene->addPolygon(triangle, startPen, startBrush);
+    }
+
+    QPen cityPen(QColor(20, 20, 60));
+    cityPen.setCosmetic(true);
+    const QBrush cityBrush(QColor(150, 170, 235));
+    const qreal citySide = m_cellPixels * 0.7;
+
+    for (const City &c : m_project->cities()) {
+        for (const QPoint &pt : c.cells) {
+            const qreal cx = pt.x() * m_cellPixels;
+            const qreal cy = pt.y() * m_cellPixels;
+            m_scene->addRect(cx - citySide / 2.0, cy - citySide / 2.0, citySide, citySide,
+                             cityPen, cityBrush);
+        }
     }
 }
 

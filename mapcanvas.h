@@ -39,6 +39,7 @@ public:
         Select,      /**< Left click selects a building for the inspector. */
         Move,        /**< First click picks a building, second click moves it. */
         StartPoint,  /**< Left click places a start point of the current group. */
+        City,        /**< Left click places an auto-generator city. */
     };
 
     /**
@@ -167,8 +168,8 @@ protected:
 private:
     /**
      * @brief Rebuilds every scene item (grid, centre axes, symmetry guides,
-     *        buildings, start points) from the current project state. Does
-     *        not change the view's zoom.
+     *        buildings, start points, cities) from the current project state.
+     *        Does not change the view's zoom.
      */
     void rebuildScene();
 
@@ -209,6 +210,13 @@ private:
      * @return The start point id, or 0 when the cell is empty.
      */
     int startPointIdAt(const QPoint &cell) const;
+
+    /**
+     * @brief Id of the city that has a point on @p cell.
+     * @param[in] cell Grid cell to test.
+     * @return The city id, or 0 when no city covers the cell.
+     */
+    int cityIdAt(const QPoint &cell) const;
 
     QGraphicsScene *m_scene;
     MapProject *m_project;

@@ -56,6 +56,9 @@ private slots:
     /** @brief Switches the canvas to StartPoint mode. */
     void on_btnModeStartPoint_clicked();
 
+    /** @brief Switches the canvas to City mode. */
+    void on_btnModeCity_clicked();
+
     /** @brief Shows the game-object editor page. */
     void on_gameObjectEditorButton_clicked();
 
@@ -108,6 +111,15 @@ private slots:
     /** @brief Removes every start point. */
     void on_btnClearStartPoints_clicked();
 
+    /** @brief Opens the guard-variant picker for the selected city. */
+    void on_btnAssignCityGuards_clicked();
+
+    /** @brief Merges the selected cities into the first one. */
+    void on_btnMergeCities_clicked();
+
+    /** @brief Removes the selected cities. */
+    void on_btnDeleteCity_clicked();
+
     /**
      * @brief Selects the building for the row picked in the Move tab list.
      * @param[in] row Selected row, or -1 for no selection.
@@ -146,6 +158,11 @@ private:
      * @brief Rebuilds all three difficulty variant lists from the model.
      */
     void refreshVariantLists();
+
+    /**
+     * @brief Rebuilds listCities and the count label from the project.
+     */
+    void refreshCitiesList();
 
     /**
      * @brief Creates a variant for @p level and opens the editor for it,

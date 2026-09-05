@@ -15,11 +15,13 @@
 
 #include "core/building.h"
 #include "core/buildingcatalog.h"
+#include "core/city.h"
 #include "core/defendercatalog.h"
 #include "core/difficultymodel.h"
 #include "core/mapproject.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
+#include "cityguarddialog.h"
 #include "defendervariantdialog.h"
 #include "mapcanvas.h"
 
@@ -86,6 +88,9 @@ MainWindow::MainWindow(QWidget *parent)
             &MainWindow::refreshVariantLists);
     refreshVariantLists();
 
+    connect(m_project, &MapProject::changed, this, &MainWindow::refreshCitiesList);
+    refreshCitiesList();
+
     onSymmetryControlsChanged();
     onCanvasSelectionChanged(0);
 }
@@ -118,6 +123,11 @@ void MainWindow::on_btnModeMove_clicked()
 void MainWindow::on_btnModeStartPoint_clicked()
 {
     ui->mapView->setMode(MapCanvas::Mode::StartPoint);
+}
+
+void MainWindow::on_btnModeCity_clicked()
+{
+    ui->mapView->setMode(MapCanvas::Mode::City);
 }
 
 void MainWindow::on_gameObjectEditorButton_clicked()
@@ -493,5 +503,88 @@ void MainWindow::deleteSelectedVariant(int level)
     const int id = selectedVariantId(level);
     if (id != 0) {
         m_project->difficulty()->removeVariant(level, id);
+    }
+}
+
+void MainWindow::refreshCitiesList()
+{
+    const QVector<City> &cities = m_project->cities();
+
+    ui->listCities->blockSignals(true);
+    ui->listCities->clear();
+    for (const City &c : cities) {
+        const QString where =
+            c.cells.size() == 1
+                ? tr("(%1, %2)").arg(c.cells.first().x()).arg(c.cells.first().y())
+                : tr("%1 точек").arg(c.cells.size());
+
+        const int easy = c.variantsByLevel.value(0).size();
+        const int medium = c.variantsByLevel.value(1).size();
+        const int hard = c.variantsByLevel.value(2).size();
+
+        QString guard;
+        if (easy > 0 && medium > 0 && hard > 0) {
+            guard = tr(" [E:%1 M:%2 H:%3]").arg(easy).arg(medium).arg(hard);
+        } else if (easy > 0 || medium > 0 || hard > 0) {
+            guard = tr(" [частично E:%1 M:%2 H:%3]").arg(easy).arg(medium).arg(hard);
+        } else {
+            guard = tr(" [без охраны]");
+        }
+
+        QListWidgetItem *item =
+            new QListWidgetItem(tr("#%1 · %2%3").arg(c.id).arg(where).arg(guard), ui->listCities);
+        item->setData(Qt::UserRole, c.id);
+    }
+    ui->listCities->blockSignals(false);
+
+    ui->lblCitiesInfo->setText(tr("Городов: %1").arg(cities.size()));
+}
+
+void MainWindow::on_btnAssignCityGuards_clicked()
+{
+    const QList<QListWidgetItem *> selected = ui->listCities->selectedItems();
+    if (selected.size() != 1) {
+        ui->lblCitiesInfo->setText(tr("Выберите один город для назначения охраны"));
+        return;
+    }
+
+    const int cityId = selected.first()->data(Qt::UserRole).toInt();
+    const City *c = m_project->city(cityId);
+    if (c == nullptr) {
+        return;
+    }
+
+    CityGuardDialog dialog(m_project->difficulty(), c->variantsByLevel, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        for (int level = 0; level < City::kLevelCount; ++level) {
+            m_project->setCityVariants(cityId, level, dialog.selectedVariantIds(level));
+        }
+    }
+}
+
+void MainWindow::on_btnMergeCities_clicked()
+{
+    QVector<int> ids;
+    for (const QListWidgetItem *item : ui->listCities->selectedItems()) {
+        ids.append(item->data(Qt::UserRole).toInt());
+    }
+
+    if (ids.size() < 2) {
+        ui->lblCitiesInfo->setText(tr("Выберите минимум два города"));
+        return;
+    }
+
+    m_project->mergeCities(ids);
+}
+
+void MainWindow::on_btnDeleteCity_clicked()
+{
+    QVector<int> ids;
+    for (const QListWidgetItem *item : ui->listCities->selectedItems()) {
+        ids.append(item->data(Qt::UserRole).toInt());
+    }
+
+    for (int id : ids) {
+        m_project->removeCity(id);
     }
 }

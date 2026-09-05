@@ -51,7 +51,7 @@
        <widget class="QWidget" name="mapColumn" native="true">
         <layout class="QVBoxLayout" name="mapLayout" stretch="0,1">
          <item>
-          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,0,0,0,0">
+          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,0,0,0,0,0">
            <item>
             <widget class="QLabel" name="labelMapSize">
              <property name="text">
@@ -115,6 +115,19 @@
             <widget class="QToolButton" name="btnModeStartPoint">
              <property name="text">
               <string>Старт</string>
+             </property>
+             <property name="checkable">
+              <bool>true</bool>
+             </property>
+             <attribute name="buttonGroup">
+              <string notr="true">modeButtonGroup</string>
+             </attribute>
+            </widget>
+           </item>
+           <item>
+            <widget class="QToolButton" name="btnModeCity">
+             <property name="text">
+              <string>Город</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -701,6 +714,57 @@
               <attribute name="title">
                <string>Города</string>
               </attribute>
+              <layout class="QVBoxLayout" name="citiesLayout">
+               <item>
+                <widget class="QLabel" name="labelCitiesHint">
+                 <property name="text">
+                  <string>Размещение — кнопкой «Город» на панели режимов. При включённой симметрии копии образуют один город.</string>
+                 </property>
+                 <property name="wordWrap">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QListWidget" name="listCities">
+                 <property name="selectionMode">
+                  <enum>QAbstractItemView::SelectionMode::ExtendedSelection</enum>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <layout class="QHBoxLayout" name="cityButtonsRow">
+                 <item>
+                  <widget class="QPushButton" name="btnAssignCityGuards">
+                   <property name="text">
+                    <string>Назначить охрану</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnMergeCities">
+                   <property name="text">
+                    <string>Объединить выбранные</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnDeleteCity">
+                   <property name="text">
+                    <string>Удалить</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblCitiesInfo">
+                 <property name="text">
+                  <string>Городов: 0</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
              </widget>
              <widget class="QWidget" name="tabSlots">
               <attribute name="title">

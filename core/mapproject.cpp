@@ -15,12 +15,28 @@ MapProject::MapProject(QObject *parent)
     , m_nextSymmetryGroupId(1)
     , m_nextStartPointId(1)
     , m_difficulty(new DifficultyModel(this))
+    , m_nextCityId(1)
 {
 }
 
 DifficultyModel *MapProject::difficulty() const
 {
     return m_difficulty;
+}
+
+const QVector<City> &MapProject::cities() const
+{
+    return m_cities;
+}
+
+const City *MapProject::city(int id) const
+{
+    for (const City &c : m_cities) {
+        if (c.id == id) {
+            return &c;
+        }
+    }
+    return nullptr;
 }
 
 int MapProject::mapSize() const
@@ -81,6 +97,18 @@ void MapProject::setMapSize(int size)
     for (int i = m_startPoints.size() - 1; i >= 0; --i) {
         if (!MapGeometry::insideGrid(m_startPoints.at(i).cell, m_mapSize)) {
             m_startPoints.removeAt(i);
+        }
+    }
+
+    for (int i = m_cities.size() - 1; i >= 0; --i) {
+        QVector<QPoint> &cells = m_cities[i].cells;
+        for (int j = cells.size() - 1; j >= 0; --j) {
+            if (!MapGeometry::insideGrid(cells.at(j), m_mapSize)) {
+                cells.removeAt(j);
+            }
+        }
+        if (cells.isEmpty()) {
+            m_cities.removeAt(i);
         }
     }
 
@@ -311,4 +339,109 @@ void MapProject::clearStartPoints()
 
     m_startPoints.clear();
     emit changed();
+}
+
+QVector<int> MapProject::addCity(const QPoint &cell)
+{
+    if (!MapGeometry::insideGrid(cell, m_mapSize)) {
+        return {};
+    }
+
+    const QVector<QPoint> cells = m_symmetry.expand(cell, m_mapSize);
+    if (cells.isEmpty()) {
+        return {};
+    }
+
+    QVector<int> ids;
+
+    if (m_symmetry.isActive()) {
+        City c;
+        c.id = m_nextCityId++;
+        c.cells = cells;
+        m_cities.append(c);
+        ids.append(c.id);
+    } else {
+        for (const QPoint &pt : cells) {
+            City c;
+            c.id = m_nextCityId++;
+            c.cells = { pt };
+            m_cities.append(c);
+            ids.append(c.id);
+        }
+    }
+
+    emit changed();
+    return ids;
+}
+
+bool MapProject::removeCity(int id)
+{
+    for (int i = 0; i < m_cities.size(); ++i) {
+        if (m_cities.at(i).id == id) {
+            m_cities.removeAt(i);
+            emit changed();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool MapProject::mergeCities(const QVector<int> &ids)
+{
+    if (ids.size() < 2) {
+        return false;
+    }
+
+    int targetIndex = -1;
+    for (int i = 0; i < m_cities.size(); ++i) {
+        if (m_cities.at(i).id == ids.first()) {
+            targetIndex = i;
+            break;
+        }
+    }
+    if (targetIndex < 0) {
+        return false;
+    }
+
+    bool merged = false;
+    for (int k = 1; k < ids.size(); ++k) {
+        const int sourceId = ids.at(k);
+        for (int i = m_cities.size() - 1; i >= 0; --i) {
+            if (i == targetIndex || m_cities.at(i).id != sourceId) {
+                continue;
+            }
+            for (const QPoint &pt : m_cities.at(i).cells) {
+                if (!m_cities.at(targetIndex).cells.contains(pt)) {
+                    m_cities[targetIndex].cells.append(pt);
+                }
+            }
+            m_cities.removeAt(i);
+            if (i < targetIndex) {
+                --targetIndex;
+            }
+            merged = true;
+            break;
+        }
+    }
+
+    if (merged) {
+        emit changed();
+    }
+    return merged;
+}
+
+bool MapProject::setCityVariants(int cityId, int level, const QVector<int> &variantIds)
+{
+    if (level < 0 || level >= City::kLevelCount) {
+        return false;
+    }
+
+    for (City &c : m_cities) {
+        if (c.id == cityId) {
+            c.variantsByLevel[level] = variantIds;
+            emit changed();
+            return true;
+        }
+    }
+    return false;
 }

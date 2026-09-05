@@ -32,6 +32,18 @@ private slots:
 
     /** @brief Start points stop being added at the hard cap. */
     void startPointsRespectCap();
+
+    /** @brief With no symmetry a click makes one single-point city. */
+    void addCityWithoutSymmetry();
+
+    /** @brief With symmetry a click makes one multi-point city. */
+    void addCityGroupsUnderSymmetry();
+
+    /** @brief Merging folds points into the first city and drops the rest. */
+    void mergeCitiesCombinesPoints();
+
+    /** @brief Guard variants are stored per level for a city. */
+    void setCityVariantsPerLevel();
 };
 
 void TestMapProject::addBuildingStandalone()
@@ -127,6 +139,60 @@ void TestMapProject::startPointsRespectCap()
     }
 
     QCOMPARE(project.startPoints().size(), MapProject::kMaxStartPoints);
+}
+
+void TestMapProject::addCityWithoutSymmetry()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    const QVector<int> ids = project.addCity(QPoint(10, 10));
+    QCOMPARE(ids.size(), 1);
+    QCOMPARE(project.cities().size(), 1);
+    QCOMPARE(project.cities().first().cells.size(), 1);
+}
+
+void TestMapProject::addCityGroupsUnderSymmetry()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    SymmetryModel symmetry;
+    symmetry.mirrorX = true;
+    project.setSymmetry(symmetry);
+
+    const QVector<int> ids = project.addCity(QPoint(10, 20));
+    QCOMPARE(ids.size(), 1);
+    QCOMPARE(project.cities().size(), 1);
+    QCOMPARE(project.cities().first().cells.size(), 2);
+}
+
+void TestMapProject::mergeCitiesCombinesPoints()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    const int a = project.addCity(QPoint(10, 10)).first();
+    const int b = project.addCity(QPoint(20, 20)).first();
+    const int c = project.addCity(QPoint(10, 10)).first();  // duplicate cell
+
+    QVERIFY(project.mergeCities({ a, b, c }));
+    QCOMPARE(project.cities().size(), 1);
+    QCOMPARE(project.cities().first().id, a);
+    QCOMPARE(project.cities().first().cells.size(), 2);  // (10,10) deduped
+}
+
+void TestMapProject::setCityVariantsPerLevel()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    const int id = project.addCity(QPoint(30, 30)).first();
+
+    QVERIFY(project.setCityVariants(id, 1, { 7, 9 }));
+    QCOMPARE(project.city(id)->variantsByLevel.at(1).size(), 2);
+    QCOMPARE(project.city(id)->variantsByLevel.at(0).size(), 0);
+    QVERIFY(!project.setCityVariants(id, 5, { 1 }));
 }
 
 QTEST_MAIN(TestMapProject)

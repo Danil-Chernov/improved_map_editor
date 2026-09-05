@@ -10,6 +10,7 @@
 #include <QVector>
 
 #include "building.h"
+#include "city.h"
 #include "startpoint.h"
 #include "symmetrymodel.h"
 
@@ -81,6 +82,19 @@ public:
      * @return Non-owning pointer to the child DifficultyModel; never nullptr.
      */
     DifficultyModel *difficulty() const;
+
+    /**
+     * @brief All auto-generator cities, in creation order.
+     * @return Reference to the internal list.
+     */
+    const QVector<City> &cities() const;
+
+    /**
+     * @brief Finds a city by id.
+     * @param[in] id Identifier returned by addCity().
+     * @return Pointer to the city, or nullptr when no id matches.
+     */
+    const City *city(int id) const;
 
 public slots:
     /**
@@ -168,6 +182,40 @@ public slots:
      */
     void clearStartPoints();
 
+    /**
+     * @brief Places a city from a click, applying the active symmetry.
+     * @param[in] cell Grid cell the user clicked.
+     * @return Ids of the cities created. With any symmetry active the click
+     *         and all its copies form a single multi-point city; otherwise a
+     *         single one-point city is created. Empty if @p cell is off-grid.
+     */
+    QVector<int> addCity(const QPoint &cell);
+
+    /**
+     * @brief Removes a city.
+     * @param[in] id Identifier of the city to remove.
+     * @return true if a city was removed.
+     */
+    bool removeCity(int id);
+
+    /**
+     * @brief Merges cities into the first one, keeping its guard assignments.
+     * @param[in] ids Target id first, then the cities to fold into it. Their
+     *            points are appended to the target (duplicates dropped) and
+     *            the source cities are removed.
+     * @return true if at least two valid cities were merged.
+     */
+    bool mergeCities(const QVector<int> &ids);
+
+    /**
+     * @brief Assigns the guard variants for one difficulty level of a city.
+     * @param[in] cityId Identifier of the city.
+     * @param[in] level Difficulty level index, 0-2.
+     * @param[in] variantIds Variant ids to assign (may be empty).
+     * @return true if the city and level are valid.
+     */
+    bool setCityVariants(int cityId, int level, const QVector<int> &variantIds);
+
 signals:
     /**
      * @brief Emitted after mapSize() changes.
@@ -217,6 +265,8 @@ private:
     QVector<StartPoint> m_startPoints;
     int m_nextStartPointId;
     DifficultyModel *m_difficulty;
+    QVector<City> m_cities;
+    int m_nextCityId;
 };
 
 #endif // MAPPROJECT_H
