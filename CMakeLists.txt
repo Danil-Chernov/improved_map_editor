@@ -17,6 +17,8 @@ qt_add_library(prebuild_map_core STATIC
     core/mapproject.h
     core/buildingcatalog.cpp
     core/buildingcatalog.h
+    core/defendercatalog.cpp
+    core/defendercatalog.h
 )
 
 target_link_libraries(prebuild_map_core PUBLIC Qt::Core)

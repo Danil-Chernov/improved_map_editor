@@ -223,6 +223,92 @@
           <attribute name="title">
            <string>Защитники</string>
           </attribute>
+          <layout class="QVBoxLayout" name="defendersLayout">
+           <item>
+            <layout class="QHBoxLayout" name="defenderTypeRow">
+             <item>
+              <widget class="QLabel" name="labelDefenderType">
+               <property name="text">
+                <string>Тип:</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QComboBox" name="cmbDefenderType"/>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="defenderCustomRow">
+             <item>
+              <widget class="QLabel" name="labelDefenderCustom">
+               <property name="text">
+                <string>Свой тип:</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLineEdit" name="editCustomDefender">
+               <property name="placeholderText">
+                <string>необязательно, переопределяет выбор выше</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="defenderCountRow">
+             <item>
+              <widget class="QLabel" name="labelDefenderCount">
+               <property name="text">
+                <string>Количество:</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QSpinBox" name="spinDefenderCount">
+               <property name="minimum">
+                <number>1</number>
+               </property>
+               <property name="maximum">
+                <number>20</number>
+               </property>
+               <property name="value">
+                <number>2</number>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="defenderButtonsRow">
+             <item>
+              <widget class="QPushButton" name="btnAddDefender">
+               <property name="text">
+                <string>+ Добавить в список</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="btnRemoveDefender">
+               <property name="text">
+                <string>Удалить выбранного</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <widget class="QLabel" name="labelDefenderList">
+             <property name="text">
+              <string>Состав защиты:</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QListWidget" name="listDefenders"/>
+           </item>
+          </layout>
          </widget>
          <widget class="QWidget" name="tabStartPoints">
           <attribute name="title">

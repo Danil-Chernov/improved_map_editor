@@ -13,6 +13,7 @@
 
 #include "core/building.h"
 #include "core/buildingcatalog.h"
+#include "core/defendercatalog.h"
 #include "core/mapproject.h"
 #include "core/symmetrymodel.h"
 #include "mapcanvas.h"
@@ -37,6 +38,15 @@ MainWindow::MainWindow(QWidget *parent)
         connect(toggle, &QAbstractButton::toggled, this, &MainWindow::onSymmetryControlsChanged);
     }
     connect(ui->spinPlayerCount, &QSpinBox::valueChanged, this, &MainWindow::onSymmetryControlsChanged);
+
+    for (const DefenderType &type : DefenderCatalog::all()) {
+        ui->cmbDefenderType->addItem(type.nameRu);
+    }
+    m_pendingDefenders = {
+        { 2, QStringLiteral("Default") },
+        { 1, QStringLiteral("Berserker") },
+    };
+    refreshDefenderList();
 
     onSymmetryControlsChanged();
     onCanvasSelectionChanged(0);
@@ -105,6 +115,15 @@ void MainWindow::onCanvasSelectionChanged(int buildingId)
         b->symmetryGroupId >= 0 ? tr("Группа симметрии: %1").arg(b->symmetryGroupId)
                                  : tr("Группа симметрии: нет"),
         this));
+
+    QStringList defenderLines;
+    for (const Defender &d : b->defenders) {
+        defenderLines << tr("%1 x %2").arg(d.count).arg(DefenderCatalog::displayName(d.unit));
+    }
+    ui->objectInspectorLayout->addWidget(new QLabel(
+        defenderLines.isEmpty() ? tr("Защитники: нет")
+                                 : tr("Защитники: %1").arg(defenderLines.join(QStringLiteral(", "))),
+        this));
 }
 
 void MainWindow::onSymmetryControlsChanged()
@@ -149,4 +168,44 @@ void MainWindow::onSymmetryControlsChanged()
 
     ui->lblSymmetryStatus->setText(summary.isEmpty() ? tr("Симметрия выключена")
                                                       : summary.join(QStringLiteral("; ")));
+}
+
+void MainWindow::on_btnAddDefender_clicked()
+{
+    Defender defender;
+    defender.count = ui->spinDefenderCount->value();
+
+    const QString custom = ui->editCustomDefender->text().trimmed();
+    if (!custom.isEmpty()) {
+        defender.unit = custom;
+    } else {
+        const int index = ui->cmbDefenderType->currentIndex();
+        const QVector<DefenderType> &types = DefenderCatalog::all();
+        defender.unit = (index >= 0 && index < types.size()) ? types.at(index).id
+                                                               : QStringLiteral("Default");
+    }
+
+    m_pendingDefenders.append(defender);
+    ui->editCustomDefender->clear();
+    refreshDefenderList();
+}
+
+void MainWindow::on_btnRemoveDefender_clicked()
+{
+    const int row = ui->listDefenders->currentRow();
+    if (row < 0 || row >= m_pendingDefenders.size()) {
+        return;
+    }
+
+    m_pendingDefenders.removeAt(row);
+    refreshDefenderList();
+}
+
+void MainWindow::refreshDefenderList()
+{
+    ui->listDefenders->clear();
+    for (const Defender &d : m_pendingDefenders) {
+        ui->listDefenders->addItem(tr("%1 x %2").arg(d.count).arg(d.unit));
+    }
+    ui->mapView->setCurrentDefenders(m_pendingDefenders);
 }

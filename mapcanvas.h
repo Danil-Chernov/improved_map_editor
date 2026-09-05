@@ -7,6 +7,9 @@
 #define MAPCANVAS_H
 
 #include <QGraphicsView>
+#include <QVector>
+
+#include "core/defender.h"
 
 class MapProject;
 class QGraphicsScene;
@@ -75,6 +78,13 @@ public slots:
      */
     void setCurrentColor(int index);
 
+    /**
+     * @brief Sets the guard list attached to buildings placed by later clicks.
+     * @param[in] defenders Guard list to copy onto the next placed building
+     *            (and its symmetric copies).
+     */
+    void setCurrentDefenders(const QVector<Defender> &defenders);
+
 signals:
     /**
      * @brief Emitted after the Select-mode selection changes.
@@ -129,8 +139,9 @@ protected:
 
 private:
     /**
-     * @brief Rebuilds every scene item (grid, symmetry guides, buildings) from
-     *        the current project state. Does not change the view's zoom.
+     * @brief Rebuilds every scene item (grid, centre axes, symmetry guides,
+     *        buildings) from the current project state. Does not change the
+     *        view's zoom.
      */
     void rebuildScene();
 
@@ -170,6 +181,7 @@ private:
     Mode m_mode;
     QString m_currentType;
     int m_currentColor;
+    QVector<Defender> m_currentDefenders;
     int m_selectedId;
     int m_moveSourceId;
     qreal m_cellPixels;

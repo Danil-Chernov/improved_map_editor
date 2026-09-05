@@ -74,11 +74,15 @@ public slots:
      * @param[in] cell Grid cell the user clicked.
      * @param[in] type Building type id.
      * @param[in] colorIndex Palette slot for the markers.
+     * @param[in] defenders Guard list copied onto every created building
+     *            (the origin and every symmetric copy), same as the MATLAB
+     *            editor attaching one guard list to a whole symmetry group.
      * @return Ids of every building created, or an empty list when the cell is
      *         out of bounds or already occupied. When more than one building is
      *         created they share a fresh symmetry group.
      */
-    QVector<int> addBuilding(const QPoint &cell, const QString &type, int colorIndex);
+    QVector<int> addBuilding(const QPoint &cell, const QString &type, int colorIndex,
+                              const QVector<Defender> &defenders = {});
 
     /**
      * @brief Removes a building; if it belongs to a symmetry group the whole

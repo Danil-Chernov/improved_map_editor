@@ -75,7 +75,8 @@ bool MapProject::occupied(const QPoint &cell) const
     return false;
 }
 
-QVector<int> MapProject::addBuilding(const QPoint &cell, const QString &type, int colorIndex)
+QVector<int> MapProject::addBuilding(const QPoint &cell, const QString &type, int colorIndex,
+                                      const QVector<Defender> &defenders)
 {
     if (!MapGeometry::insideGrid(cell, m_mapSize) || occupied(cell)) {
         return {};
@@ -104,6 +105,7 @@ QVector<int> MapProject::addBuilding(const QPoint &cell, const QString &type, in
         b.cell = c;
         b.type = type;
         b.colorIndex = colorIndex;
+        b.defenders = defenders;
         b.symmetryGroupId = groupId;
         m_buildings.append(b);
         ids.append(b.id);

@@ -7,6 +7,9 @@
 #define MAINWINDOW_H
 
 #include <QMainWindow>
+#include <QVector>
+
+#include "core/defender.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -66,14 +69,31 @@ private slots:
      */
     void onSymmetryControlsChanged();
 
+    /**
+     * @brief Appends a guard entry built from the defender controls.
+     */
+    void on_btnAddDefender_clicked();
+
+    /**
+     * @brief Removes the selected entry from the pending guard list.
+     */
+    void on_btnRemoveDefender_clicked();
+
 private:
     /**
      * @brief Removes every widget currently in the inspector layout.
      */
     void clearInspector();
 
+    /**
+     * @brief Refreshes listDefenders from m_pendingDefenders and pushes the
+     *        list to the canvas so it is attached to the next placed building.
+     */
+    void refreshDefenderList();
+
     Ui::MainWindow *ui;
     MapProject *m_project;
+    QVector<Defender> m_pendingDefenders;
 };
 
 #endif // MAINWINDOW_H

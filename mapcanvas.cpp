@@ -170,6 +170,11 @@ void MapCanvas::setCurrentColor(int index)
     m_currentColor = index;
 }
 
+void MapCanvas::setCurrentDefenders(const QVector<Defender> &defenders)
+{
+    m_currentDefenders = defenders;
+}
+
 QPoint MapCanvas::cellAt(const QPoint &viewPos) const
 {
     const QPointF scenePos = mapToScene(viewPos);
@@ -233,7 +238,7 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
 
     switch (m_mode) {
     case Mode::Place:
-        m_project->addBuilding(cell, m_currentType, m_currentColor);
+        m_project->addBuilding(cell, m_currentType, m_currentColor, m_currentDefenders);
         break;
 
     case Mode::Select: {
@@ -406,19 +411,25 @@ void MapCanvas::rebuildScene()
     }
 
     const SymmetryModel &symmetry = m_project->symmetry();
+    const qreal mid = extent / 2.0;
+
+    // Permanent centre axes mark the map's origin for orientation even when no
+    // symmetry is active. When the matching mirror axis is on, the same line
+    // switches to the active-symmetry style instead of drawing a duplicate on
+    // top of it (both sit at exactly mapSize / 2).
+    QPen axisPen(QColor(150, 150, 150));
+    axisPen.setCosmetic(true);
+    axisPen.setStyle(Qt::DashDotLine);
+    axisPen.setWidthF(1.2);
+
     QPen symmetryPen(QColor(120, 120, 220));
     symmetryPen.setCosmetic(true);
     symmetryPen.setStyle(Qt::DashLine);
-    symmetryPen.setWidthF(1.5);
+    symmetryPen.setWidthF(1.8);
 
-    if (symmetry.mirrorX) {
-        const qreal mid = extent / 2.0;
-        m_scene->addLine(mid, 0.0, mid, extent, symmetryPen);
-    }
-    if (symmetry.mirrorY) {
-        const qreal mid = extent / 2.0;
-        m_scene->addLine(0.0, mid, extent, mid, symmetryPen);
-    }
+    m_scene->addLine(mid, 0.0, mid, extent, symmetry.mirrorX ? symmetryPen : axisPen);
+    m_scene->addLine(0.0, mid, extent, mid, symmetry.mirrorY ? symmetryPen : axisPen);
+
     if (symmetry.mirrorDiag1) {
         m_scene->addLine(0.0, 0.0, extent, extent, symmetryPen);
     }
