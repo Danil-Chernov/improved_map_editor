@@ -62,6 +62,9 @@ private slots:
     /** @brief Switches the canvas to BuildingSlot mode. */
     void on_btnModeBuildingSlot_clicked();
 
+    /** @brief Switches the canvas to ResourceSlot mode. */
+    void on_btnModeResourceSlot_clicked();
+
     /** @brief Shows the game-object editor page. */
     void on_gameObjectEditorButton_clicked();
 
@@ -141,6 +144,18 @@ private slots:
     /** @brief Adds the typed name as a custom building type. */
     void on_btnAddCustomSlotType_clicked();
 
+    /** @brief Removes the selected resource slot. */
+    void on_btnDeleteResourceSlot_clicked();
+
+    /**
+     * @brief Tracks the selected resource slot and syncs the size list to it.
+     * @param[in] row Selected row, or -1 for none.
+     */
+    void on_listResourceSlots_currentRowChanged(int row);
+
+    /** @brief Applies the size-list selection to the selected resource slot. */
+    void on_listResourceSizes_itemSelectionChanged();
+
     /**
      * @brief Selects the building for the row picked in the Move tab list.
      * @param[in] row Selected row, or -1 for no selection.
@@ -197,6 +212,12 @@ private:
     void refreshSlotRotationTypes();
 
     /**
+     * @brief Rebuilds listResourceSlots and re-syncs the size list to the
+     *        still-selected slot.
+     */
+    void refreshResourceSlotsList();
+
+    /**
      * @brief Creates a variant for @p level and opens the editor for it,
      *        discarding it again if the editor is cancelled.
      * @param[in] level Difficulty level index, 0-2.
@@ -227,6 +248,7 @@ private:
     QVector<Defender> m_pendingDefenders;
     int m_selectedStartPointId;
     int m_selectedBuildingId;
+    int m_selectedResourceSlotId;
     QListWidget *m_variantLists[3];
 };
 

@@ -13,6 +13,7 @@
 #include "building.h"
 #include "buildingslot.h"
 #include "city.h"
+#include "resourceslot.h"
 #include "startpoint.h"
 #include "symmetrymodel.h"
 
@@ -123,6 +124,19 @@ public:
      * @return Reference to the current list.
      */
     const QStringList &customBuildingTypes() const;
+
+    /**
+     * @brief All auto-generator resource slots, in creation order.
+     * @return Reference to the internal list.
+     */
+    const QVector<ResourceSlot> &resourceSlots() const;
+
+    /**
+     * @brief Finds a resource slot by id.
+     * @param[in] id Identifier returned by addResourceSlot().
+     * @return Pointer to the slot, or nullptr when no id matches.
+     */
+    const ResourceSlot *resourceSlot(int id) const;
 
 public slots:
     /**
@@ -281,6 +295,31 @@ public slots:
      */
     void addCustomBuildingType(const QString &name);
 
+    /**
+     * @brief Places a resource slot from a click, applying the active symmetry.
+     * @param[in] cell Grid cell the user clicked.
+     * @return Ids of the slots created; grouped into one multi-point slot when
+     *         symmetry is active, otherwise a single one-point slot. Empty if
+     *         @p cell is off-grid.
+     */
+    QVector<int> addResourceSlot(const QPoint &cell);
+
+    /**
+     * @brief Removes a resource slot.
+     * @param[in] id Identifier of the slot to remove.
+     * @return true if a slot was removed.
+     */
+    bool removeResourceSlot(int id);
+
+    /**
+     * @brief Sets the allowed deposit sizes of a resource slot.
+     * @param[in] slotId Identifier of the slot.
+     * @param[in] sizes Sizes to allow; values outside [kMinSize, kMaxSize] are
+     *            dropped and the result is sorted and de-duplicated.
+     * @return true if the slot was found.
+     */
+    bool setResourceSlotSizes(int slotId, const QVector<int> &sizes);
+
 signals:
     /**
      * @brief Emitted after mapSize() changes.
@@ -336,6 +375,8 @@ private:
     int m_nextBuildingSlotId;
     QStringList m_slotRotationTypes;
     QStringList m_customBuildingTypes;
+    QVector<ResourceSlot> m_resourceSlots;
+    int m_nextResourceSlotId;
 };
 
 #endif // MAPPROJECT_H

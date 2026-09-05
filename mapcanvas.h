@@ -41,6 +41,7 @@ public:
         StartPoint,    /**< Left click places a start point of the current group. */
         City,          /**< Left click places an auto-generator city. */
         BuildingSlot,  /**< Left click places an auto-generator building slot. */
+        ResourceSlot,  /**< Left click places an auto-generator resource slot. */
     };
 
     /**
@@ -169,8 +170,8 @@ protected:
 private:
     /**
      * @brief Rebuilds every scene item (grid, centre axes, symmetry guides,
-     *        buildings, start points, cities, building slots) from the current
-     *        project state. Does not change the view's zoom.
+     *        buildings, start points, cities, building/resource slots) from the
+     *        current project state. Does not change the view's zoom.
      */
     void rebuildScene();
 
@@ -225,6 +226,13 @@ private:
      * @return The slot id, or 0 when no slot covers the cell.
      */
     int buildingSlotIdAt(const QPoint &cell) const;
+
+    /**
+     * @brief Id of the resource slot that has a point on @p cell.
+     * @param[in] cell Grid cell to test.
+     * @return The slot id, or 0 when no slot covers the cell.
+     */
+    int resourceSlotIdAt(const QPoint &cell) const;
 
     QGraphicsScene *m_scene;
     MapProject *m_project;

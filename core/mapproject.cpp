@@ -5,6 +5,8 @@
 
 #include "mapproject.h"
 
+#include <algorithm>
+
 #include "difficultymodel.h"
 #include "mapgeometry.h"
 
@@ -17,6 +19,7 @@ MapProject::MapProject(QObject *parent)
     , m_difficulty(new DifficultyModel(this))
     , m_nextCityId(1)
     , m_nextBuildingSlotId(1)
+    , m_nextResourceSlotId(1)
 {
 }
 
@@ -63,6 +66,21 @@ const QStringList &MapProject::slotRotationTypes() const
 const QStringList &MapProject::customBuildingTypes() const
 {
     return m_customBuildingTypes;
+}
+
+const QVector<ResourceSlot> &MapProject::resourceSlots() const
+{
+    return m_resourceSlots;
+}
+
+const ResourceSlot *MapProject::resourceSlot(int id) const
+{
+    for (const ResourceSlot &s : m_resourceSlots) {
+        if (s.id == id) {
+            return &s;
+        }
+    }
+    return nullptr;
 }
 
 int MapProject::mapSize() const
@@ -147,6 +165,18 @@ void MapProject::setMapSize(int size)
         }
         if (cells.isEmpty()) {
             m_buildingSlots.removeAt(i);
+        }
+    }
+
+    for (int i = m_resourceSlots.size() - 1; i >= 0; --i) {
+        QVector<QPoint> &cells = m_resourceSlots[i].cells;
+        for (int j = cells.size() - 1; j >= 0; --j) {
+            if (!MapGeometry::insideGrid(cells.at(j), m_mapSize)) {
+                cells.removeAt(j);
+            }
+        }
+        if (cells.isEmpty()) {
+            m_resourceSlots.removeAt(i);
         }
     }
 
@@ -564,4 +594,70 @@ void MapProject::addCustomBuildingType(const QString &name)
 
     m_customBuildingTypes.append(trimmed);
     emit changed();
+}
+
+QVector<int> MapProject::addResourceSlot(const QPoint &cell)
+{
+    if (!MapGeometry::insideGrid(cell, m_mapSize)) {
+        return {};
+    }
+
+    const QVector<QPoint> cells = m_symmetry.expand(cell, m_mapSize);
+    if (cells.isEmpty()) {
+        return {};
+    }
+
+    QVector<int> ids;
+
+    if (m_symmetry.isActive()) {
+        ResourceSlot slot;
+        slot.id = m_nextResourceSlotId++;
+        slot.cells = cells;
+        m_resourceSlots.append(slot);
+        ids.append(slot.id);
+    } else {
+        for (const QPoint &pt : cells) {
+            ResourceSlot slot;
+            slot.id = m_nextResourceSlotId++;
+            slot.cells = { pt };
+            m_resourceSlots.append(slot);
+            ids.append(slot.id);
+        }
+    }
+
+    emit changed();
+    return ids;
+}
+
+bool MapProject::removeResourceSlot(int id)
+{
+    for (int i = 0; i < m_resourceSlots.size(); ++i) {
+        if (m_resourceSlots.at(i).id == id) {
+            m_resourceSlots.removeAt(i);
+            emit changed();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool MapProject::setResourceSlotSizes(int slotId, const QVector<int> &sizes)
+{
+    QVector<int> cleaned;
+    for (int size : sizes) {
+        if (size >= ResourceSlot::kMinSize && size <= ResourceSlot::kMaxSize
+            && !cleaned.contains(size)) {
+            cleaned.append(size);
+        }
+    }
+    std::sort(cleaned.begin(), cleaned.end());
+
+    for (ResourceSlot &s : m_resourceSlots) {
+        if (s.id == slotId) {
+            s.sizes = cleaned;
+            emit changed();
+            return true;
+        }
+    }
+    return false;
 }

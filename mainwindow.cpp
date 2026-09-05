@@ -20,6 +20,7 @@
 #include "core/defendercatalog.h"
 #include "core/difficultymodel.h"
 #include "core/mapproject.h"
+#include "core/resourceslot.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
 #include "defendervariantdialog.h"
@@ -57,6 +58,7 @@ MainWindow::MainWindow(QWidget *parent)
     , m_project(new MapProject(this))
     , m_selectedStartPointId(0)
     , m_selectedBuildingId(0)
+    , m_selectedResourceSlotId(0)
 {
     ui->setupUi(this);
 
@@ -121,6 +123,12 @@ MainWindow::MainWindow(QWidget *parent)
     refreshBuildingSlotsList();
     refreshSlotRotationTypes();
 
+    for (int sz = ResourceSlot::kMinSize; sz <= ResourceSlot::kMaxSize; ++sz) {
+        ui->listResourceSizes->addItem(QString::number(sz));
+    }
+    connect(m_project, &MapProject::changed, this, &MainWindow::refreshResourceSlotsList);
+    refreshResourceSlotsList();
+
     onSymmetryControlsChanged();
     onCanvasSelectionChanged(0);
 }
@@ -163,6 +171,11 @@ void MainWindow::on_btnModeCity_clicked()
 void MainWindow::on_btnModeBuildingSlot_clicked()
 {
     ui->mapView->setMode(MapCanvas::Mode::BuildingSlot);
+}
+
+void MainWindow::on_btnModeResourceSlot_clicked()
+{
+    ui->mapView->setMode(MapCanvas::Mode::ResourceSlot);
 }
 
 void MainWindow::on_gameObjectEditorButton_clicked()
@@ -712,4 +725,93 @@ void MainWindow::on_btnAddCustomSlotType_clicked()
 {
     m_project->addCustomBuildingType(ui->editCustomSlotType->text());
     ui->editCustomSlotType->clear();
+}
+
+void MainWindow::refreshResourceSlotsList()
+{
+    const QVector<ResourceSlot> &slotList = m_project->resourceSlots();
+
+    ui->listResourceSlots->blockSignals(true);
+    ui->listResourceSlots->clear();
+    for (const ResourceSlot &s : slotList) {
+        const QString where =
+            s.cells.size() == 1
+                ? tr("(%1, %2)").arg(s.cells.first().x()).arg(s.cells.first().y())
+                : tr("%1 точек").arg(s.cells.size());
+
+        QString sizeTag;
+        if (s.sizes.isEmpty()) {
+            sizeTag = tr(" [размеры не заданы]");
+        } else {
+            QStringList nums;
+            for (int sz : s.sizes) {
+                nums << QString::number(sz);
+            }
+            sizeTag = tr(" [размеры: %1]").arg(nums.join(QStringLiteral(", ")));
+        }
+
+        QListWidgetItem *item = new QListWidgetItem(
+            tr("#%1 · %2%3").arg(s.id).arg(where).arg(sizeTag), ui->listResourceSlots);
+        item->setData(Qt::UserRole, s.id);
+    }
+    ui->listResourceSlots->blockSignals(false);
+
+    ui->lblResourceSlotsInfo->setText(tr("Слотов: %1").arg(slotList.size()));
+
+    int rowToSelect = -1;
+    for (int i = 0; i < slotList.size(); ++i) {
+        if (slotList.at(i).id == m_selectedResourceSlotId) {
+            rowToSelect = i;
+            break;
+        }
+    }
+
+    if (rowToSelect >= 0) {
+        ui->listResourceSlots->setCurrentRow(rowToSelect);
+    } else {
+        m_selectedResourceSlotId = 0;
+        ui->listResourceSizes->blockSignals(true);
+        ui->listResourceSizes->clearSelection();
+        ui->listResourceSizes->blockSignals(false);
+    }
+}
+
+void MainWindow::on_btnDeleteResourceSlot_clicked()
+{
+    const QList<QListWidgetItem *> selected = ui->listResourceSlots->selectedItems();
+    if (selected.isEmpty()) {
+        return;
+    }
+
+    m_project->removeResourceSlot(selected.first()->data(Qt::UserRole).toInt());
+}
+
+void MainWindow::on_listResourceSlots_currentRowChanged(int row)
+{
+    const QVector<ResourceSlot> &slotList = m_project->resourceSlots();
+    m_selectedResourceSlotId =
+        (row >= 0 && row < slotList.size()) ? slotList.at(row).id : 0;
+
+    const ResourceSlot *slot =
+        m_selectedResourceSlotId != 0 ? m_project->resourceSlot(m_selectedResourceSlotId) : nullptr;
+
+    ui->listResourceSizes->blockSignals(true);
+    for (int i = 0; i < ui->listResourceSizes->count(); ++i) {
+        QListWidgetItem *item = ui->listResourceSizes->item(i);
+        item->setSelected(slot != nullptr && slot->sizes.contains(item->text().toInt()));
+    }
+    ui->listResourceSizes->blockSignals(false);
+}
+
+void MainWindow::on_listResourceSizes_itemSelectionChanged()
+{
+    if (m_selectedResourceSlotId == 0) {
+        return;
+    }
+
+    QVector<int> sizes;
+    for (const QListWidgetItem *item : ui->listResourceSizes->selectedItems()) {
+        sizes << item->text().toInt();
+    }
+    m_project->setResourceSlotSizes(m_selectedResourceSlotId, sizes);
 }

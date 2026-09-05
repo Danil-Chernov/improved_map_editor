@@ -23,6 +23,7 @@
 #include "core/city.h"
 #include "core/mapgeometry.h"
 #include "core/mapproject.h"
+#include "core/resourceslot.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
 
@@ -278,6 +279,20 @@ int MapCanvas::buildingSlotIdAt(const QPoint &cell) const
     return 0;
 }
 
+int MapCanvas::resourceSlotIdAt(const QPoint &cell) const
+{
+    if (!m_project) {
+        return 0;
+    }
+
+    for (const ResourceSlot &s : m_project->resourceSlots()) {
+        if (s.cells.contains(cell)) {
+            return s.id;
+        }
+    }
+    return 0;
+}
+
 void MapCanvas::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::MiddleButton) {
@@ -327,6 +342,12 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
         const int slotId = buildingSlotIdAt(cell);
         if (slotId != 0) {
             m_project->removeBuildingSlot(slotId);
+            return;
+        }
+
+        const int resourceSlotId = resourceSlotIdAt(cell);
+        if (resourceSlotId != 0) {
+            m_project->removeResourceSlot(resourceSlotId);
         }
         return;
     }
@@ -375,6 +396,10 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
 
     case Mode::BuildingSlot:
         m_project->addBuildingSlot(cell);
+        break;
+
+    case Mode::ResourceSlot:
+        m_project->addResourceSlot(cell);
         break;
     }
 }
@@ -627,6 +652,24 @@ void MapCanvas::rebuildScene()
                          << QPointF(cx, cy + slotRadius);
 
             m_scene->addPolygon(downTriangle, slotPen, slotBrush);
+        }
+    }
+
+    QPen resSlotPen(QColor(80, 65, 10));
+    resSlotPen.setCosmetic(true);
+    const QBrush resSlotBrush(QColor(230, 205, 90));
+    const qreal resSlotRadius = m_cellPixels * 0.34;
+
+    for (const ResourceSlot &s : m_project->resourceSlots()) {
+        for (const QPoint &pt : s.cells) {
+            const qreal cx = pt.x() * m_cellPixels;
+            const qreal cy = pt.y() * m_cellPixels;
+
+            QPolygonF diamond;
+            diamond << QPointF(cx, cy - resSlotRadius) << QPointF(cx + resSlotRadius, cy)
+                    << QPointF(cx, cy + resSlotRadius) << QPointF(cx - resSlotRadius, cy);
+
+            m_scene->addPolygon(diamond, resSlotPen, resSlotBrush);
         }
     }
 }

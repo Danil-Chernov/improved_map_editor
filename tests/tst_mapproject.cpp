@@ -53,6 +53,9 @@ private slots:
 
     /** @brief Custom building types are de-duplicated and trimmed. */
     void customBuildingTypesDedup();
+
+    /** @brief Resource slot sizes are filtered, sorted and de-duplicated. */
+    void resourceSlotSizesCleaned();
 };
 
 void TestMapProject::addBuildingStandalone()
@@ -239,6 +242,20 @@ void TestMapProject::customBuildingTypesDedup()
 
     QCOMPARE(project.customBuildingTypes().size(), 1);
     QCOMPARE(project.customBuildingTypes().first(), QStringLiteral("My Tower"));
+}
+
+void TestMapProject::resourceSlotSizesCleaned()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    const int id = project.addResourceSlot(QPoint(15, 15)).first();
+
+    // Out of range (2, 13), a duplicate (5) and unsorted input.
+    QVERIFY(project.setResourceSlotSizes(id, { 5, 2, 12, 5, 13, 3 }));
+
+    const QVector<int> got = project.resourceSlot(id)->sizes;
+    QCOMPARE(got, QVector<int>({ 3, 5, 12 }));
 }
 
 QTEST_MAIN(TestMapProject)

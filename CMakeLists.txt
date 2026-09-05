@@ -14,6 +14,7 @@ qt_add_library(prebuild_map_core STATIC
     core/startpoint.h
     core/city.h
     core/buildingslot.h
+    core/resourceslot.h
     core/defendervariant.h
     core/symmetrymodel.cpp
     core/symmetrymodel.h

@@ -51,7 +51,7 @@
        <widget class="QWidget" name="mapColumn" native="true">
         <layout class="QVBoxLayout" name="mapLayout" stretch="0,1">
          <item>
-          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,0,0,0,0,0,0">
+          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,0,0,0,0,0,0,0">
            <item>
             <widget class="QLabel" name="labelMapSize">
              <property name="text">
@@ -141,6 +141,19 @@
             <widget class="QToolButton" name="btnModeBuildingSlot">
              <property name="text">
               <string>Слот</string>
+             </property>
+             <property name="checkable">
+              <bool>true</bool>
+             </property>
+             <attribute name="buttonGroup">
+              <string notr="true">modeButtonGroup</string>
+             </attribute>
+            </widget>
+           </item>
+           <item>
+            <widget class="QToolButton" name="btnModeResourceSlot">
+             <property name="text">
+              <string>Рес.слот</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -878,6 +891,49 @@
               <attribute name="title">
                <string>Ресурсы</string>
               </attribute>
+              <layout class="QVBoxLayout" name="complexResourcesLayout">
+               <item>
+                <widget class="QLabel" name="labelResourceSlotsHint">
+                 <property name="text">
+                  <string>Размещение — кнопкой «Рес.слот» на панели режимов. Симметрия объединяет копии в один слот.</string>
+                 </property>
+                 <property name="wordWrap">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QListWidget" name="listResourceSlots"/>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnDeleteResourceSlot">
+                 <property name="text">
+                  <string>Удалить слот</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblResourceSlotsInfo">
+                 <property name="text">
+                  <string>Слотов: 0</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="labelResourceSizes">
+                 <property name="text">
+                  <string>Размеры залежи выбранного слота (3–12):</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QListWidget" name="listResourceSizes">
+                 <property name="selectionMode">
+                  <enum>QAbstractItemView::SelectionMode::ExtendedSelection</enum>
+                 </property>
+                </widget>
+               </item>
+              </layout>
              </widget>
             </widget>
            </item>
