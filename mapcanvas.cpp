@@ -16,8 +16,7 @@
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QWheelEvent>
-
-#include <cmath>
+#include <QtMath>
 
 #include "core/building.h"
 #include "core/mapgeometry.h"
@@ -214,9 +213,11 @@ void MapCanvas::cancelMove()
 
 QPoint MapCanvas::cellAt(const QPoint &viewPos) const
 {
+    // Coordinates are lattice vertices (0..mapSize), so snap to the nearest
+    // one, matching the MATLAB editor's round(clickX).
     const QPointF scenePos = mapToScene(viewPos);
-    return QPoint(int(std::floor(scenePos.x() / m_cellPixels)),
-                  int(std::floor(scenePos.y() / m_cellPixels)));
+    return QPoint(qRound(scenePos.x() / m_cellPixels),
+                  qRound(scenePos.y() / m_cellPixels));
 }
 
 int MapCanvas::buildingIdAt(const QPoint &cell) const
@@ -494,8 +495,10 @@ void MapCanvas::rebuildScene()
         m_scene->addLine(0.0, extent, extent, 0.0, symmetryPen);
     }
 
-    const qreal dotMargin = m_cellPixels * 0.15;
-    const qreal dotSize = m_cellPixels - 2.0 * dotMargin;
+    // Markers are centred on the lattice vertex (b.cell), not inside the cell
+    // to its upper-right, so a mirror at mapSize - x lands symmetrically about
+    // the centre axis.
+    const qreal markerRadius = m_cellPixels * 0.35;
 
     QPen groupPen(QColor(60, 60, 60));
     groupPen.setCosmetic(true);
@@ -510,8 +513,8 @@ void MapCanvas::rebuildScene()
     moveSourcePen.setStyle(Qt::DashLine);
 
     for (const Building &b : m_project->buildings()) {
-        const qreal x = b.cell.x() * m_cellPixels + dotMargin;
-        const qreal y = b.cell.y() * m_cellPixels + dotMargin;
+        const qreal cx = b.cell.x() * m_cellPixels;
+        const qreal cy = b.cell.y() * m_cellPixels;
 
         QPen pen(Qt::NoPen);
         if (b.id == m_moveSourceId) {
@@ -522,7 +525,9 @@ void MapCanvas::rebuildScene()
             pen = groupPen;
         }
 
-        m_scene->addEllipse(x, y, dotSize, dotSize, pen, QBrush(paletteColor(b.colorIndex)));
+        m_scene->addEllipse(cx - markerRadius, cy - markerRadius,
+                            markerRadius * 2.0, markerRadius * 2.0,
+                            pen, QBrush(paletteColor(b.colorIndex)));
     }
 
     QPen startPen(QColor(20, 20, 20));
@@ -531,8 +536,8 @@ void MapCanvas::rebuildScene()
     const qreal triangleRadius = m_cellPixels * 0.4;
 
     for (const StartPoint &sp : m_project->startPoints()) {
-        const qreal cx = sp.cell.x() * m_cellPixels + m_cellPixels / 2.0;
-        const qreal cy = sp.cell.y() * m_cellPixels + m_cellPixels / 2.0;
+        const qreal cx = sp.cell.x() * m_cellPixels;
+        const qreal cy = sp.cell.y() * m_cellPixels;
 
         QPolygonF triangle;
         triangle << QPointF(cx, cy - triangleRadius)
