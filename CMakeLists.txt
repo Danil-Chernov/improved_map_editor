@@ -13,6 +13,7 @@ qt_add_library(prebuild_map_core STATIC
     core/building.h
     core/startpoint.h
     core/city.h
+    core/buildingslot.h
     core/defendervariant.h
     core/symmetrymodel.cpp
     core/symmetrymodel.h
@@ -42,9 +43,9 @@ qt_add_executable(prebuild_map_editor
     defendervariantdialog.cpp
     defendervariantdialog.h
     defendervariantdialog.ui
-    cityguarddialog.cpp
-    cityguarddialog.h
-    cityguarddialog.ui
+    guardassigndialog.cpp
+    guardassigndialog.h
+    guardassigndialog.ui
 )
 
 qt_add_translations(

@@ -51,7 +51,7 @@
        <widget class="QWidget" name="mapColumn" native="true">
         <layout class="QVBoxLayout" name="mapLayout" stretch="0,1">
          <item>
-          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,0,0,0,0,0">
+          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,0,0,0,0,0,0">
            <item>
             <widget class="QLabel" name="labelMapSize">
              <property name="text">
@@ -128,6 +128,19 @@
             <widget class="QToolButton" name="btnModeCity">
              <property name="text">
               <string>Город</string>
+             </property>
+             <property name="checkable">
+              <bool>true</bool>
+             </property>
+             <attribute name="buttonGroup">
+              <string notr="true">modeButtonGroup</string>
+             </attribute>
+            </widget>
+           </item>
+           <item>
+            <widget class="QToolButton" name="btnModeBuildingSlot">
+             <property name="text">
+              <string>Слот</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -770,6 +783,96 @@
               <attribute name="title">
                <string>Слоты</string>
               </attribute>
+              <layout class="QVBoxLayout" name="slotsLayout">
+               <item>
+                <widget class="QLabel" name="labelSlotsHint">
+                 <property name="text">
+                  <string>Размещение — кнопкой «Слот» на панели режимов. Симметрия объединяет копии в один слот.</string>
+                 </property>
+                 <property name="wordWrap">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QListWidget" name="listBuildingSlots"/>
+               </item>
+               <item>
+                <layout class="QHBoxLayout" name="slotButtonsRow">
+                 <item>
+                  <widget class="QPushButton" name="btnAssignSlotGuards">
+                   <property name="text">
+                    <string>Назначить охрану</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnDeleteBuildingSlot">
+                   <property name="text">
+                    <string>Удалить слот</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblBuildingSlotsInfo">
+                 <property name="text">
+                  <string>Слотов: 0</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QLabel" name="labelSlotRotationTypes">
+                 <property name="text">
+                  <string>Типы зданий для ротации:</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QListWidget" name="listSlotRotationTypes">
+                 <property name="selectionMode">
+                  <enum>QAbstractItemView::SelectionMode::ExtendedSelection</enum>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <layout class="QHBoxLayout" name="slotTypeSelectRow">
+                 <item>
+                  <widget class="QPushButton" name="btnSelectAllSlotTypes">
+                   <property name="text">
+                    <string>Выбрать все</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnClearSlotTypes">
+                   <property name="text">
+                    <string>Снять все</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <layout class="QHBoxLayout" name="slotCustomTypeRow">
+                 <item>
+                  <widget class="QLineEdit" name="editCustomSlotType">
+                   <property name="placeholderText">
+                    <string>свой тип здания</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnAddCustomSlotType">
+                   <property name="text">
+                    <string>Добавить тип</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+              </layout>
              </widget>
              <widget class="QWidget" name="tabComplexResources">
               <attribute name="title">

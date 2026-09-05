@@ -59,6 +59,9 @@ private slots:
     /** @brief Switches the canvas to City mode. */
     void on_btnModeCity_clicked();
 
+    /** @brief Switches the canvas to BuildingSlot mode. */
+    void on_btnModeBuildingSlot_clicked();
+
     /** @brief Shows the game-object editor page. */
     void on_gameObjectEditorButton_clicked();
 
@@ -120,6 +123,24 @@ private slots:
     /** @brief Removes the selected cities. */
     void on_btnDeleteCity_clicked();
 
+    /** @brief Opens the guard-variant picker for the selected building slot. */
+    void on_btnAssignSlotGuards_clicked();
+
+    /** @brief Removes the selected building slot. */
+    void on_btnDeleteBuildingSlot_clicked();
+
+    /** @brief Applies the rotation-type list selection to the project. */
+    void on_listSlotRotationTypes_itemSelectionChanged();
+
+    /** @brief Selects every rotation type. */
+    void on_btnSelectAllSlotTypes_clicked();
+
+    /** @brief Clears the rotation-type selection. */
+    void on_btnClearSlotTypes_clicked();
+
+    /** @brief Adds the typed name as a custom building type. */
+    void on_btnAddCustomSlotType_clicked();
+
     /**
      * @brief Selects the building for the row picked in the Move tab list.
      * @param[in] row Selected row, or -1 for no selection.
@@ -163,6 +184,17 @@ private:
      * @brief Rebuilds listCities and the count label from the project.
      */
     void refreshCitiesList();
+
+    /**
+     * @brief Rebuilds listBuildingSlots and the count label from the project.
+     */
+    void refreshBuildingSlotsList();
+
+    /**
+     * @brief Rebuilds the rotation-type list (catalog + custom) and restores
+     *        the project's current selection.
+     */
+    void refreshSlotRotationTypes();
 
     /**
      * @brief Creates a variant for @p level and opens the editor for it,

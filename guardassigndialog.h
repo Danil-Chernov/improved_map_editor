@@ -1,10 +1,10 @@
 /**
- * @file cityguarddialog.h
- * @brief Modal picker for a city's guard variants across the three levels.
+ * @file guardassigndialog.h
+ * @brief Modal picker for an entity's guard variants across the three levels.
  */
 
-#ifndef CITYGUARDDIALOG_H
-#define CITYGUARDDIALOG_H
+#ifndef GUARDASSIGNDIALOG_H
+#define GUARDASSIGNDIALOG_H
 
 #include <QDialog>
 #include <QVector>
@@ -14,32 +14,35 @@ class QListWidget;
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
-class CityGuardDialog;
+class GuardAssignDialog;
 }
 QT_END_NAMESPACE
 
 /**
  * @brief Lets the user pick, per difficulty level, which DifficultyModel
- *        variants guard a city (multi-select), and create new variants inline.
+ *        variants guard an entity (multi-select), and create new variants
+ *        inline. Shared by cities and building slots.
  *
- * Ported from the MATLAB `assignCityDefenders` modal.
+ * Ported from the MATLAB `assignCityDefenders` / `assignSlotDefenders` modals.
  */
-class CityGuardDialog : public QDialog
+class GuardAssignDialog : public QDialog
 {
     Q_OBJECT
 
 public:
     /**
-     * @brief Builds the dialog for one city's assignment.
+     * @brief Builds the dialog for one entity's assignment.
+     * @param[in] title Window title (e.g. "Охрана города #3").
      * @param[in] difficulty Variant pools to choose from and add to; not owned.
      * @param[in] currentByLevel Currently assigned variant ids, indexed by
      *            level (0-2); shorter/longer input is tolerated.
      * @param[in] parent Parent widget, or nullptr.
      */
-    CityGuardDialog(DifficultyModel *difficulty,
-                    const QVector<QVector<int>> &currentByLevel,
-                    QWidget *parent = nullptr);
-    ~CityGuardDialog() override;
+    GuardAssignDialog(const QString &title,
+                      DifficultyModel *difficulty,
+                      const QVector<QVector<int>> &currentByLevel,
+                      QWidget *parent = nullptr);
+    ~GuardAssignDialog() override;
 
     /**
      * @brief Variant ids selected for a level.
@@ -70,8 +73,8 @@ private:
      */
     QListWidget *listForLevel(int level) const;
 
-    Ui::CityGuardDialog *ui;
+    Ui::GuardAssignDialog *ui;
     DifficultyModel *m_difficulty;
 };
 
-#endif // CITYGUARDDIALOG_H
+#endif // GUARDASSIGNDIALOG_H

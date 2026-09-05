@@ -1,10 +1,10 @@
 /**
- * @file cityguarddialog.cpp
- * @brief Implementation of CityGuardDialog.
+ * @file guardassigndialog.cpp
+ * @brief Implementation of GuardAssignDialog.
  */
 
-#include "cityguarddialog.h"
-#include "ui_cityguarddialog.h"
+#include "guardassigndialog.h"
+#include "ui_guardassigndialog.h"
 
 #include <QListWidget>
 #include <QPushButton>
@@ -12,14 +12,16 @@
 #include "core/difficultymodel.h"
 #include "defendervariantdialog.h"
 
-CityGuardDialog::CityGuardDialog(DifficultyModel *difficulty,
-                                 const QVector<QVector<int>> &currentByLevel,
-                                 QWidget *parent)
+GuardAssignDialog::GuardAssignDialog(const QString &title,
+                                     DifficultyModel *difficulty,
+                                     const QVector<QVector<int>> &currentByLevel,
+                                     QWidget *parent)
     : QDialog(parent)
-    , ui(new Ui::CityGuardDialog)
+    , ui(new Ui::GuardAssignDialog)
     , m_difficulty(difficulty)
 {
     ui->setupUi(this);
+    setWindowTitle(title);
 
     QPushButton *const addButtons[] = { ui->btnAddEasy, ui->btnAddMedium, ui->btnAddHard };
     for (int level = 0; level < DifficultyModel::kLevelCount; ++level) {
@@ -29,12 +31,12 @@ CityGuardDialog::CityGuardDialog(DifficultyModel *difficulty,
     }
 }
 
-CityGuardDialog::~CityGuardDialog()
+GuardAssignDialog::~GuardAssignDialog()
 {
     delete ui;
 }
 
-QListWidget *CityGuardDialog::listForLevel(int level) const
+QListWidget *GuardAssignDialog::listForLevel(int level) const
 {
     switch (level) {
     case 0:
@@ -48,7 +50,7 @@ QListWidget *CityGuardDialog::listForLevel(int level) const
     }
 }
 
-void CityGuardDialog::populateLevel(int level, const QVector<int> &selectedIds)
+void GuardAssignDialog::populateLevel(int level, const QVector<int> &selectedIds)
 {
     QListWidget *list = listForLevel(level);
     if (list == nullptr) {
@@ -74,7 +76,7 @@ void CityGuardDialog::populateLevel(int level, const QVector<int> &selectedIds)
     }
 }
 
-void CityGuardDialog::addVariant(int level)
+void GuardAssignDialog::addVariant(int level)
 {
     const int id = m_difficulty->addVariant(level);
     if (id == 0) {
@@ -94,7 +96,7 @@ void CityGuardDialog::addVariant(int level)
     populateLevel(level, selected);
 }
 
-QVector<int> CityGuardDialog::selectedVariantIds(int level) const
+QVector<int> GuardAssignDialog::selectedVariantIds(int level) const
 {
     QVector<int> ids;
     const QListWidget *list = listForLevel(level);

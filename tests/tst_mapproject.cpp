@@ -44,6 +44,15 @@ private slots:
 
     /** @brief Guard variants are stored per level for a city. */
     void setCityVariantsPerLevel();
+
+    /** @brief A building slot groups under symmetry like a city does. */
+    void addBuildingSlotGroups();
+
+    /** @brief Slot rotation types round-trip through the project. */
+    void slotRotationTypesRoundTrip();
+
+    /** @brief Custom building types are de-duplicated and trimmed. */
+    void customBuildingTypesDedup();
 };
 
 void TestMapProject::addBuildingStandalone()
@@ -193,6 +202,43 @@ void TestMapProject::setCityVariantsPerLevel()
     QCOMPARE(project.city(id)->variantsByLevel.at(1).size(), 2);
     QCOMPARE(project.city(id)->variantsByLevel.at(0).size(), 0);
     QVERIFY(!project.setCityVariants(id, 5, { 1 }));
+}
+
+void TestMapProject::addBuildingSlotGroups()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    SymmetryModel symmetry;
+    symmetry.mirrorY = true;
+    project.setSymmetry(symmetry);
+
+    const QVector<int> ids = project.addBuildingSlot(QPoint(20, 10));
+    QCOMPARE(ids.size(), 1);
+    QCOMPARE(project.buildingSlots().size(), 1);
+    QCOMPARE(project.buildingSlots().first().cells.size(), 2);
+
+    QVERIFY(project.setBuildingSlotVariants(ids.first(), 2, { 4 }));
+    QCOMPARE(project.buildingSlot(ids.first())->variantsByLevel.at(2).size(), 1);
+}
+
+void TestMapProject::slotRotationTypesRoundTrip()
+{
+    MapProject project;
+    const QStringList types = { QStringLiteral("Camp"), QStringLiteral("Cave") };
+    project.setSlotRotationTypes(types);
+    QCOMPARE(project.slotRotationTypes(), types);
+}
+
+void TestMapProject::customBuildingTypesDedup()
+{
+    MapProject project;
+    project.addCustomBuildingType(QStringLiteral("  My Tower  "));
+    project.addCustomBuildingType(QStringLiteral("My Tower"));
+    project.addCustomBuildingType(QString());
+
+    QCOMPARE(project.customBuildingTypes().size(), 1);
+    QCOMPARE(project.customBuildingTypes().first(), QStringLiteral("My Tower"));
 }
 
 QTEST_MAIN(TestMapProject)

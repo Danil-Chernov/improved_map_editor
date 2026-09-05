@@ -7,9 +7,11 @@
 #define MAPPROJECT_H
 
 #include <QObject>
+#include <QStringList>
 #include <QVector>
 
 #include "building.h"
+#include "buildingslot.h"
 #include "city.h"
 #include "startpoint.h"
 #include "symmetrymodel.h"
@@ -95,6 +97,32 @@ public:
      * @return Pointer to the city, or nullptr when no id matches.
      */
     const City *city(int id) const;
+
+    /**
+     * @brief All auto-generator small-building slots, in creation order.
+     * @return Reference to the internal list.
+     */
+    const QVector<BuildingSlot> &buildingSlots() const;
+
+    /**
+     * @brief Finds a building slot by id.
+     * @param[in] id Identifier returned by addBuildingSlot().
+     * @return Pointer to the slot, or nullptr when no id matches.
+     */
+    const BuildingSlot *buildingSlot(int id) const;
+
+    /**
+     * @brief Building type ids the slot generator rotates among.
+     * @return Reference to the current selection (may be empty).
+     */
+    const QStringList &slotRotationTypes() const;
+
+    /**
+     * @brief User-added building type names, appended to the built-in catalog
+     *        wherever a building type can be chosen.
+     * @return Reference to the current list.
+     */
+    const QStringList &customBuildingTypes() const;
 
 public slots:
     /**
@@ -216,6 +244,43 @@ public slots:
      */
     bool setCityVariants(int cityId, int level, const QVector<int> &variantIds);
 
+    /**
+     * @brief Places a building slot from a click, applying the active symmetry.
+     * @param[in] cell Grid cell the user clicked.
+     * @return Ids of the slots created; grouped into one multi-point slot when
+     *         symmetry is active, otherwise a single one-point slot. Empty if
+     *         @p cell is off-grid.
+     */
+    QVector<int> addBuildingSlot(const QPoint &cell);
+
+    /**
+     * @brief Removes a building slot.
+     * @param[in] id Identifier of the slot to remove.
+     * @return true if a slot was removed.
+     */
+    bool removeBuildingSlot(int id);
+
+    /**
+     * @brief Assigns the guard variants for one difficulty level of a slot.
+     * @param[in] slotId Identifier of the slot.
+     * @param[in] level Difficulty level index, 0-2.
+     * @param[in] variantIds Variant ids to assign (may be empty).
+     * @return true if the slot and level are valid.
+     */
+    bool setBuildingSlotVariants(int slotId, int level, const QVector<int> &variantIds);
+
+    /**
+     * @brief Replaces the building type ids the slot generator rotates among.
+     * @param[in] typeIds New selection.
+     */
+    void setSlotRotationTypes(const QStringList &typeIds);
+
+    /**
+     * @brief Adds a user-defined building type name if new and non-empty.
+     * @param[in] name Type name to add.
+     */
+    void addCustomBuildingType(const QString &name);
+
 signals:
     /**
      * @brief Emitted after mapSize() changes.
@@ -267,6 +332,10 @@ private:
     DifficultyModel *m_difficulty;
     QVector<City> m_cities;
     int m_nextCityId;
+    QVector<BuildingSlot> m_buildingSlots;
+    int m_nextBuildingSlotId;
+    QStringList m_slotRotationTypes;
+    QStringList m_customBuildingTypes;
 };
 
 #endif // MAPPROJECT_H

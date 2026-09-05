@@ -15,15 +15,41 @@
 
 #include "core/building.h"
 #include "core/buildingcatalog.h"
+#include "core/buildingslot.h"
 #include "core/city.h"
 #include "core/defendercatalog.h"
 #include "core/difficultymodel.h"
 #include "core/mapproject.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
-#include "cityguarddialog.h"
 #include "defendervariantdialog.h"
+#include "guardassigndialog.h"
 #include "mapcanvas.h"
+
+namespace {
+
+/**
+ * @brief Renders the per-level guard assignment counts as a status tag.
+ * @param[in] variantsByLevel Assigned variant ids indexed by level (0-2).
+ * @return " [E:.. M:.. H:..]" when every level has at least one variant,
+ *         " [частично E:.. M:.. H:..]" when only some do, else " [без охраны]".
+ */
+QString guardStatusTag(const QVector<QVector<int>> &variantsByLevel)
+{
+    const int easy = variantsByLevel.value(0).size();
+    const int medium = variantsByLevel.value(1).size();
+    const int hard = variantsByLevel.value(2).size();
+
+    if (easy > 0 && medium > 0 && hard > 0) {
+        return QObject::tr(" [E:%1 M:%2 H:%3]").arg(easy).arg(medium).arg(hard);
+    }
+    if (easy > 0 || medium > 0 || hard > 0) {
+        return QObject::tr(" [частично E:%1 M:%2 H:%3]").arg(easy).arg(medium).arg(hard);
+    }
+    return QObject::tr(" [без охраны]");
+}
+
+}  // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -89,7 +115,11 @@ MainWindow::MainWindow(QWidget *parent)
     refreshVariantLists();
 
     connect(m_project, &MapProject::changed, this, &MainWindow::refreshCitiesList);
+    connect(m_project, &MapProject::changed, this, &MainWindow::refreshBuildingSlotsList);
+    connect(m_project, &MapProject::changed, this, &MainWindow::refreshSlotRotationTypes);
     refreshCitiesList();
+    refreshBuildingSlotsList();
+    refreshSlotRotationTypes();
 
     onSymmetryControlsChanged();
     onCanvasSelectionChanged(0);
@@ -128,6 +158,11 @@ void MainWindow::on_btnModeStartPoint_clicked()
 void MainWindow::on_btnModeCity_clicked()
 {
     ui->mapView->setMode(MapCanvas::Mode::City);
+}
+
+void MainWindow::on_btnModeBuildingSlot_clicked()
+{
+    ui->mapView->setMode(MapCanvas::Mode::BuildingSlot);
 }
 
 void MainWindow::on_gameObjectEditorButton_clicked()
@@ -518,21 +553,9 @@ void MainWindow::refreshCitiesList()
                 ? tr("(%1, %2)").arg(c.cells.first().x()).arg(c.cells.first().y())
                 : tr("%1 точек").arg(c.cells.size());
 
-        const int easy = c.variantsByLevel.value(0).size();
-        const int medium = c.variantsByLevel.value(1).size();
-        const int hard = c.variantsByLevel.value(2).size();
-
-        QString guard;
-        if (easy > 0 && medium > 0 && hard > 0) {
-            guard = tr(" [E:%1 M:%2 H:%3]").arg(easy).arg(medium).arg(hard);
-        } else if (easy > 0 || medium > 0 || hard > 0) {
-            guard = tr(" [частично E:%1 M:%2 H:%3]").arg(easy).arg(medium).arg(hard);
-        } else {
-            guard = tr(" [без охраны]");
-        }
-
-        QListWidgetItem *item =
-            new QListWidgetItem(tr("#%1 · %2%3").arg(c.id).arg(where).arg(guard), ui->listCities);
+        QListWidgetItem *item = new QListWidgetItem(
+            tr("#%1 · %2%3").arg(c.id).arg(where).arg(guardStatusTag(c.variantsByLevel)),
+            ui->listCities);
         item->setData(Qt::UserRole, c.id);
     }
     ui->listCities->blockSignals(false);
@@ -554,7 +577,8 @@ void MainWindow::on_btnAssignCityGuards_clicked()
         return;
     }
 
-    CityGuardDialog dialog(m_project->difficulty(), c->variantsByLevel, this);
+    GuardAssignDialog dialog(tr("Охрана города #%1").arg(cityId), m_project->difficulty(),
+                             c->variantsByLevel, this);
     if (dialog.exec() == QDialog::Accepted) {
         for (int level = 0; level < City::kLevelCount; ++level) {
             m_project->setCityVariants(cityId, level, dialog.selectedVariantIds(level));
@@ -587,4 +611,105 @@ void MainWindow::on_btnDeleteCity_clicked()
     for (int id : ids) {
         m_project->removeCity(id);
     }
+}
+
+void MainWindow::refreshBuildingSlotsList()
+{
+    const QVector<BuildingSlot> &slotList = m_project->buildingSlots();
+
+    ui->listBuildingSlots->blockSignals(true);
+    ui->listBuildingSlots->clear();
+    for (const BuildingSlot &s : slotList) {
+        const QString where =
+            s.cells.size() == 1
+                ? tr("(%1, %2)").arg(s.cells.first().x()).arg(s.cells.first().y())
+                : tr("%1 точек").arg(s.cells.size());
+
+        QListWidgetItem *item = new QListWidgetItem(
+            tr("#%1 · %2%3").arg(s.id).arg(where).arg(guardStatusTag(s.variantsByLevel)),
+            ui->listBuildingSlots);
+        item->setData(Qt::UserRole, s.id);
+    }
+    ui->listBuildingSlots->blockSignals(false);
+
+    ui->lblBuildingSlotsInfo->setText(tr("Слотов: %1").arg(slotList.size()));
+}
+
+void MainWindow::refreshSlotRotationTypes()
+{
+    const QStringList selected = m_project->slotRotationTypes();
+
+    ui->listSlotRotationTypes->blockSignals(true);
+    ui->listSlotRotationTypes->clear();
+
+    for (const BuildingType &type : BuildingCatalog::all()) {
+        QListWidgetItem *item = new QListWidgetItem(type.nameRu, ui->listSlotRotationTypes);
+        item->setData(Qt::UserRole, type.id);
+        item->setSelected(selected.contains(type.id));
+    }
+    for (const QString &custom : m_project->customBuildingTypes()) {
+        QListWidgetItem *item = new QListWidgetItem(custom, ui->listSlotRotationTypes);
+        item->setData(Qt::UserRole, custom);
+        item->setSelected(selected.contains(custom));
+    }
+
+    ui->listSlotRotationTypes->blockSignals(false);
+}
+
+void MainWindow::on_btnAssignSlotGuards_clicked()
+{
+    const QList<QListWidgetItem *> selected = ui->listBuildingSlots->selectedItems();
+    if (selected.size() != 1) {
+        ui->lblBuildingSlotsInfo->setText(tr("Выберите один слот для назначения охраны"));
+        return;
+    }
+
+    const int slotId = selected.first()->data(Qt::UserRole).toInt();
+    const BuildingSlot *slot = m_project->buildingSlot(slotId);
+    if (slot == nullptr) {
+        return;
+    }
+
+    GuardAssignDialog dialog(tr("Охрана слота #%1").arg(slotId), m_project->difficulty(),
+                             slot->variantsByLevel, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        for (int level = 0; level < BuildingSlot::kLevelCount; ++level) {
+            m_project->setBuildingSlotVariants(slotId, level, dialog.selectedVariantIds(level));
+        }
+    }
+}
+
+void MainWindow::on_btnDeleteBuildingSlot_clicked()
+{
+    const QList<QListWidgetItem *> selected = ui->listBuildingSlots->selectedItems();
+    if (selected.isEmpty()) {
+        return;
+    }
+
+    m_project->removeBuildingSlot(selected.first()->data(Qt::UserRole).toInt());
+}
+
+void MainWindow::on_listSlotRotationTypes_itemSelectionChanged()
+{
+    QStringList typeIds;
+    for (const QListWidgetItem *item : ui->listSlotRotationTypes->selectedItems()) {
+        typeIds << item->data(Qt::UserRole).toString();
+    }
+    m_project->setSlotRotationTypes(typeIds);
+}
+
+void MainWindow::on_btnSelectAllSlotTypes_clicked()
+{
+    ui->listSlotRotationTypes->selectAll();
+}
+
+void MainWindow::on_btnClearSlotTypes_clicked()
+{
+    ui->listSlotRotationTypes->clearSelection();
+}
+
+void MainWindow::on_btnAddCustomSlotType_clicked()
+{
+    m_project->addCustomBuildingType(ui->editCustomSlotType->text());
+    ui->editCustomSlotType->clear();
 }

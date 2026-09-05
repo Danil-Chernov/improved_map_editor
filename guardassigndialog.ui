@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
- <class>CityGuardDialog</class>
- <widget class="QDialog" name="CityGuardDialog">
+ <class>GuardAssignDialog</class>
+ <widget class="QDialog" name="GuardAssignDialog">
   <property name="geometry">
    <rect>
     <x>0</x>
@@ -11,7 +11,7 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Охрана города</string>
+   <string>Назначение охраны</string>
   </property>
   <layout class="QVBoxLayout" name="dialogLayout">
    <item>
@@ -116,13 +116,13 @@
   <connection>
    <sender>buttonBox</sender>
    <signal>accepted()</signal>
-   <receiver>CityGuardDialog</receiver>
+   <receiver>GuardAssignDialog</receiver>
    <slot>accept()</slot>
   </connection>
   <connection>
    <sender>buttonBox</sender>
    <signal>rejected()</signal>
-   <receiver>CityGuardDialog</receiver>
+   <receiver>GuardAssignDialog</receiver>
    <slot>reject()</slot>
   </connection>
  </connections>

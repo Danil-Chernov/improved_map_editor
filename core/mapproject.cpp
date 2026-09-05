@@ -16,6 +16,7 @@ MapProject::MapProject(QObject *parent)
     , m_nextStartPointId(1)
     , m_difficulty(new DifficultyModel(this))
     , m_nextCityId(1)
+    , m_nextBuildingSlotId(1)
 {
 }
 
@@ -37,6 +38,31 @@ const City *MapProject::city(int id) const
         }
     }
     return nullptr;
+}
+
+const QVector<BuildingSlot> &MapProject::buildingSlots() const
+{
+    return m_buildingSlots;
+}
+
+const BuildingSlot *MapProject::buildingSlot(int id) const
+{
+    for (const BuildingSlot &s : m_buildingSlots) {
+        if (s.id == id) {
+            return &s;
+        }
+    }
+    return nullptr;
+}
+
+const QStringList &MapProject::slotRotationTypes() const
+{
+    return m_slotRotationTypes;
+}
+
+const QStringList &MapProject::customBuildingTypes() const
+{
+    return m_customBuildingTypes;
 }
 
 int MapProject::mapSize() const
@@ -109,6 +135,18 @@ void MapProject::setMapSize(int size)
         }
         if (cells.isEmpty()) {
             m_cities.removeAt(i);
+        }
+    }
+
+    for (int i = m_buildingSlots.size() - 1; i >= 0; --i) {
+        QVector<QPoint> &cells = m_buildingSlots[i].cells;
+        for (int j = cells.size() - 1; j >= 0; --j) {
+            if (!MapGeometry::insideGrid(cells.at(j), m_mapSize)) {
+                cells.removeAt(j);
+            }
+        }
+        if (cells.isEmpty()) {
+            m_buildingSlots.removeAt(i);
         }
     }
 
@@ -444,4 +482,86 @@ bool MapProject::setCityVariants(int cityId, int level, const QVector<int> &vari
         }
     }
     return false;
+}
+
+QVector<int> MapProject::addBuildingSlot(const QPoint &cell)
+{
+    if (!MapGeometry::insideGrid(cell, m_mapSize)) {
+        return {};
+    }
+
+    const QVector<QPoint> cells = m_symmetry.expand(cell, m_mapSize);
+    if (cells.isEmpty()) {
+        return {};
+    }
+
+    QVector<int> ids;
+
+    if (m_symmetry.isActive()) {
+        BuildingSlot slot;
+        slot.id = m_nextBuildingSlotId++;
+        slot.cells = cells;
+        m_buildingSlots.append(slot);
+        ids.append(slot.id);
+    } else {
+        for (const QPoint &pt : cells) {
+            BuildingSlot slot;
+            slot.id = m_nextBuildingSlotId++;
+            slot.cells = { pt };
+            m_buildingSlots.append(slot);
+            ids.append(slot.id);
+        }
+    }
+
+    emit changed();
+    return ids;
+}
+
+bool MapProject::removeBuildingSlot(int id)
+{
+    for (int i = 0; i < m_buildingSlots.size(); ++i) {
+        if (m_buildingSlots.at(i).id == id) {
+            m_buildingSlots.removeAt(i);
+            emit changed();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool MapProject::setBuildingSlotVariants(int slotId, int level, const QVector<int> &variantIds)
+{
+    if (level < 0 || level >= BuildingSlot::kLevelCount) {
+        return false;
+    }
+
+    for (BuildingSlot &s : m_buildingSlots) {
+        if (s.id == slotId) {
+            s.variantsByLevel[level] = variantIds;
+            emit changed();
+            return true;
+        }
+    }
+    return false;
+}
+
+void MapProject::setSlotRotationTypes(const QStringList &typeIds)
+{
+    if (m_slotRotationTypes == typeIds) {
+        return;
+    }
+
+    m_slotRotationTypes = typeIds;
+    emit changed();
+}
+
+void MapProject::addCustomBuildingType(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty() || m_customBuildingTypes.contains(trimmed)) {
+        return;
+    }
+
+    m_customBuildingTypes.append(trimmed);
+    emit changed();
 }
