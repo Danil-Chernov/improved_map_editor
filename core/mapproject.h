@@ -13,6 +13,8 @@
 #include "startpoint.h"
 #include "symmetrymodel.h"
 
+class DifficultyModel;
+
 /**
  * @brief In-memory model of a prebuild map's game objects.
  *
@@ -73,6 +75,12 @@ public:
      * @return Pointer to the start point, or nullptr when no id matches.
      */
     const StartPoint *startPoint(int id) const;
+
+    /**
+     * @brief The auto-generator's difficulty variant pools.
+     * @return Non-owning pointer to the child DifficultyModel; never nullptr.
+     */
+    DifficultyModel *difficulty() const;
 
 public slots:
     /**
@@ -208,6 +216,7 @@ private:
     int m_nextSymmetryGroupId;
     QVector<StartPoint> m_startPoints;
     int m_nextStartPointId;
+    DifficultyModel *m_difficulty;
 };
 
 #endif // MAPPROJECT_H

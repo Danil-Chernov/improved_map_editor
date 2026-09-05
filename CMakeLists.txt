@@ -12,6 +12,7 @@ qt_add_library(prebuild_map_core STATIC
     core/defender.h
     core/building.h
     core/startpoint.h
+    core/defendervariant.h
     core/symmetrymodel.cpp
     core/symmetrymodel.h
     core/mapproject.cpp
@@ -20,6 +21,8 @@ qt_add_library(prebuild_map_core STATIC
     core/buildingcatalog.h
     core/defendercatalog.cpp
     core/defendercatalog.h
+    core/difficultymodel.cpp
+    core/difficultymodel.h
 )
 
 target_link_libraries(prebuild_map_core PUBLIC Qt::Core)
@@ -35,6 +38,9 @@ qt_add_executable(prebuild_map_editor
     mainwindow.ui
     mapcanvas.cpp
     mapcanvas.h
+    defendervariantdialog.cpp
+    defendervariantdialog.h
+    defendervariantdialog.ui
 )
 
 qt_add_translations(
@@ -80,4 +86,8 @@ if(BUILD_TESTING)
     qt_add_executable(tst_mapproject tests/tst_mapproject.cpp)
     target_link_libraries(tst_mapproject PRIVATE Qt::Test prebuild_map_core)
     add_test(NAME tst_mapproject COMMAND tst_mapproject)
+
+    qt_add_executable(tst_difficultymodel tests/tst_difficultymodel.cpp)
+    target_link_libraries(tst_difficultymodel PRIVATE Qt::Test prebuild_map_core)
+    add_test(NAME tst_difficultymodel COMMAND tst_difficultymodel)
 endif()

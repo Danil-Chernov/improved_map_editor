@@ -5,6 +5,7 @@
 
 #include "mapproject.h"
 
+#include "difficultymodel.h"
 #include "mapgeometry.h"
 
 MapProject::MapProject(QObject *parent)
@@ -13,7 +14,13 @@ MapProject::MapProject(QObject *parent)
     , m_nextBuildingId(1)
     , m_nextSymmetryGroupId(1)
     , m_nextStartPointId(1)
+    , m_difficulty(new DifficultyModel(this))
 {
+}
+
+DifficultyModel *MapProject::difficulty() const
+{
+    return m_difficulty;
 }
 
 int MapProject::mapSize() const

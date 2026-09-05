@@ -18,6 +18,7 @@ class MainWindow;
 QT_END_NAMESPACE
 
 class MapProject;
+class QListWidget;
 
 /**
  * @brief Top-level window. Owns the game-object project, wires it to the map
@@ -141,11 +142,43 @@ private:
      */
     void refreshAllBuildingsList();
 
+    /**
+     * @brief Rebuilds all three difficulty variant lists from the model.
+     */
+    void refreshVariantLists();
+
+    /**
+     * @brief Creates a variant for @p level and opens the editor for it,
+     *        discarding it again if the editor is cancelled.
+     * @param[in] level Difficulty level index, 0-2.
+     */
+    void openAddVariant(int level);
+
+    /**
+     * @brief Opens the editor for the selected variant of @p level.
+     * @param[in] level Difficulty level index, 0-2.
+     */
+    void openEditVariant(int level);
+
+    /**
+     * @brief Removes the selected variant of @p level.
+     * @param[in] level Difficulty level index, 0-2.
+     */
+    void deleteSelectedVariant(int level);
+
+    /**
+     * @brief Id of the variant selected in @p level's list.
+     * @param[in] level Difficulty level index, 0-2.
+     * @return The variant id, or 0 when nothing is selected.
+     */
+    int selectedVariantId(int level) const;
+
     Ui::MainWindow *ui;
     MapProject *m_project;
     QVector<Defender> m_pendingDefenders;
     int m_selectedStartPointId;
     int m_selectedBuildingId;
+    QListWidget *m_variantLists[3];
 };
 
 #endif // MAINWINDOW_H

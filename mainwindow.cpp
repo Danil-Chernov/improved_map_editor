@@ -9,14 +9,18 @@
 #include <QAbstractButton>
 #include <QLabel>
 #include <QLayoutItem>
+#include <QListWidget>
+#include <QPushButton>
 #include <QStringList>
 
 #include "core/building.h"
 #include "core/buildingcatalog.h"
 #include "core/defendercatalog.h"
+#include "core/difficultymodel.h"
 #include "core/mapproject.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
+#include "defendervariantdialog.h"
 #include "mapcanvas.h"
 
 MainWindow::MainWindow(QWidget *parent)
@@ -56,6 +60,31 @@ MainWindow::MainWindow(QWidget *parent)
     ui->mapView->setCurrentStartGroup(ui->cmbNewStartGroup->currentIndex());
     refreshStartPointsList();
     refreshAllBuildingsList();
+
+    m_variantLists[0] = ui->listVariantsEasy;
+    m_variantLists[1] = ui->listVariantsMedium;
+    m_variantLists[2] = ui->listVariantsHard;
+
+    QPushButton *const addButtons[] = {
+        ui->btnAddVariantEasy, ui->btnAddVariantMedium, ui->btnAddVariantHard,
+    };
+    QPushButton *const editButtons[] = {
+        ui->btnEditVariantEasy, ui->btnEditVariantMedium, ui->btnEditVariantHard,
+    };
+    QPushButton *const deleteButtons[] = {
+        ui->btnDeleteVariantEasy, ui->btnDeleteVariantMedium, ui->btnDeleteVariantHard,
+    };
+    for (int level = 0; level < DifficultyModel::kLevelCount; ++level) {
+        connect(addButtons[level], &QPushButton::clicked, this,
+                [this, level] { openAddVariant(level); });
+        connect(editButtons[level], &QPushButton::clicked, this,
+                [this, level] { openEditVariant(level); });
+        connect(deleteButtons[level], &QPushButton::clicked, this,
+                [this, level] { deleteSelectedVariant(level); });
+    }
+    connect(m_project->difficulty(), &DifficultyModel::changed, this,
+            &MainWindow::refreshVariantLists);
+    refreshVariantLists();
 
     onSymmetryControlsChanged();
     onCanvasSelectionChanged(0);
@@ -379,4 +408,90 @@ void MainWindow::refreshAllBuildingsList()
         }
     }
     ui->listAllBuildings->blockSignals(false);
+}
+
+int MainWindow::selectedVariantId(int level) const
+{
+    const QListWidgetItem *item = m_variantLists[level]->currentItem();
+    return item != nullptr ? item->data(Qt::UserRole).toInt() : 0;
+}
+
+void MainWindow::refreshVariantLists()
+{
+    const DifficultyModel *difficulty = m_project->difficulty();
+
+    for (int level = 0; level < DifficultyModel::kLevelCount; ++level) {
+        QListWidget *list = m_variantLists[level];
+        const int keepId = selectedVariantId(level);
+
+        list->blockSignals(true);
+        list->clear();
+
+        const QVector<DefenderVariant> &variants = difficulty->variants(level);
+        for (int i = 0; i < variants.size(); ++i) {
+            const DefenderVariant &variant = variants.at(i);
+
+            QStringList parts;
+            for (const Defender &d : variant.defenders) {
+                parts << tr("%1 x %2").arg(d.count).arg(d.unit);
+            }
+
+            const QString text = parts.isEmpty()
+                                     ? tr("Вариант %1: (пусто)").arg(i + 1)
+                                     : tr("Вариант %1: %2")
+                                           .arg(i + 1)
+                                           .arg(parts.join(QStringLiteral(", ")));
+
+            QListWidgetItem *item = new QListWidgetItem(text, list);
+            item->setData(Qt::UserRole, variant.id);
+            if (variant.id == keepId) {
+                list->setCurrentItem(item);
+            }
+        }
+
+        list->blockSignals(false);
+    }
+}
+
+void MainWindow::openAddVariant(int level)
+{
+    DifficultyModel *difficulty = m_project->difficulty();
+    const int id = difficulty->addVariant(level);
+    if (id == 0) {
+        return;
+    }
+
+    DefenderVariantDialog dialog(QVector<Defender>{}, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        difficulty->setVariantDefenders(level, id, dialog.defenders());
+    } else {
+        difficulty->removeVariant(level, id);
+    }
+}
+
+void MainWindow::openEditVariant(int level)
+{
+    const int id = selectedVariantId(level);
+    if (id == 0) {
+        return;
+    }
+
+    DifficultyModel *difficulty = m_project->difficulty();
+    const DefenderVariant *variant = difficulty->variant(level, id);
+    if (variant == nullptr) {
+        return;
+    }
+
+    DefenderVariantDialog dialog(variant->defenders, this);
+    if (dialog.exec() == QDialog::Accepted) {
+        difficulty->setVariantDefenders(level, id, dialog.defenders());
+    }
+}
+
+void MainWindow::deleteSelectedVariant(int level)
+{
+    const int id = selectedVariantId(level);
+    if (id != 0) {
+        m_project->difficulty()->removeVariant(level, id);
+    }
 }
