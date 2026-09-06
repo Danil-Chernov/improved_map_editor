@@ -10,9 +10,11 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QLayoutItem>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QStringList>
+#include <QToolButton>
 
 #include "core/building.h"
 #include "core/buildingcatalog.h"
@@ -140,6 +142,30 @@ MainWindow::MainWindow(QWidget *parent)
             &MainWindow::refreshUnusedStartCombos);
     refreshUnusedStartCombos();
 
+    connect(m_project, &MapProject::changed, this, &MainWindow::refreshBuildingTypeCombo);
+    connect(ui->cmbBuildingType, &QComboBox::currentIndexChanged, this,
+            &MainWindow::applyBuildingType);
+    connect(ui->editCustomBuildingType, &QLineEdit::textChanged, this,
+            &MainWindow::applyBuildingType);
+    connect(ui->editBuildingName, &QLineEdit::textChanged, this,
+            [this](const QString &text) { ui->mapView->setCurrentName(text); });
+
+    const QList<QToolButton *> colorButtons = {
+        ui->btnColor0, ui->btnColor1, ui->btnColor2, ui->btnColor3,
+        ui->btnColor4, ui->btnColor5, ui->btnColor6, ui->btnColor7,
+    };
+    for (int i = 0; i < colorButtons.size(); ++i) {
+        connect(colorButtons.at(i), &QToolButton::toggled, this, [this, i](bool on) {
+            if (on) {
+                ui->mapView->setCurrentColor(i);
+            }
+        });
+    }
+
+    refreshBuildingTypeCombo();
+    applyBuildingType();
+    ui->mapView->setCurrentName(ui->editBuildingName->text());
+
     onSymmetryControlsChanged();
     onCanvasSelectionChanged(0);
 }
@@ -250,6 +276,9 @@ void MainWindow::onCanvasSelectionChanged(int buildingId)
     }
 
     ui->objectInspectorLayout->addWidget(new QLabel(tr("ID: %1").arg(b->id), this));
+    if (!b->name.isEmpty()) {
+        ui->objectInspectorLayout->addWidget(new QLabel(tr("Имя: %1").arg(b->name), this));
+    }
     ui->objectInspectorLayout->addWidget(
         new QLabel(tr("Тип: %1").arg(BuildingCatalog::displayName(b->type)), this));
     ui->objectInspectorLayout->addWidget(
@@ -870,6 +899,31 @@ void MainWindow::onUnusedStartsChanged()
         m_project->setUnusedStartVariant(level, combos[level]->currentData().toInt());
     }
     updateUnusedStatusLabel();
+}
+
+void MainWindow::refreshBuildingTypeCombo()
+{
+    const QString keep = ui->cmbBuildingType->currentData().toString();
+
+    ui->cmbBuildingType->blockSignals(true);
+    ui->cmbBuildingType->clear();
+    for (const BuildingType &type : BuildingCatalog::all()) {
+        ui->cmbBuildingType->addItem(type.nameRu, type.id);
+    }
+    for (const QString &custom : m_project->customBuildingTypes()) {
+        ui->cmbBuildingType->addItem(custom, custom);
+    }
+
+    const int index = ui->cmbBuildingType->findData(keep.isEmpty() ? QVariant() : QVariant(keep));
+    ui->cmbBuildingType->setCurrentIndex(index >= 0 ? index : 0);
+    ui->cmbBuildingType->blockSignals(false);
+}
+
+void MainWindow::applyBuildingType()
+{
+    const QString custom = ui->editCustomBuildingType->text().trimmed();
+    const QString type = custom.isEmpty() ? ui->cmbBuildingType->currentData().toString() : custom;
+    ui->mapView->setCurrentType(type.isEmpty() ? QStringLiteral("SmallCity") : type);
 }
 
 void MainWindow::updateUnusedStatusLabel()

@@ -90,6 +90,12 @@ public slots:
     void setCurrentDefenders(const QVector<Defender> &defenders);
 
     /**
+     * @brief Sets the instance name applied to buildings placed by later clicks.
+     * @param[in] name Instance name; stored as-is.
+     */
+    void setCurrentName(const QString &name);
+
+    /**
      * @brief Sets the player/team group applied to start points placed by
      *        later clicks in StartPoint mode.
      * @param[in] group Group id, 0-7; stored as-is.
@@ -240,6 +246,7 @@ private:
     QString m_currentType;
     int m_currentColor;
     QVector<Defender> m_currentDefenders;
+    QString m_currentName;
     int m_currentStartGroup;
     int m_selectedId;
     int m_moveSourceId;

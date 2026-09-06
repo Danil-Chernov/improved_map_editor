@@ -180,6 +180,11 @@ void MapCanvas::setCurrentDefenders(const QVector<Defender> &defenders)
     m_currentDefenders = defenders;
 }
 
+void MapCanvas::setCurrentName(const QString &name)
+{
+    m_currentName = name;
+}
+
 void MapCanvas::setCurrentStartGroup(int group)
 {
     m_currentStartGroup = group;
@@ -359,7 +364,8 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
 
     switch (m_mode) {
     case Mode::Place:
-        m_project->addBuilding(cell, m_currentType, m_currentColor, m_currentDefenders);
+        m_project->addBuilding(cell, m_currentType, m_currentColor, m_currentDefenders,
+                               m_currentName);
         break;
 
     case Mode::Select:

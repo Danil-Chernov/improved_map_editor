@@ -166,12 +166,14 @@ public slots:
      * @param[in] defenders Guard list copied onto every created building
      *            (the origin and every symmetric copy), same as the MATLAB
      *            editor attaching one guard list to a whole symmetry group.
+     * @param[in] name Instance name copied onto every created building.
      * @return Ids of every building created, or an empty list when the cell is
      *         out of bounds or already occupied. When more than one building is
      *         created they share a fresh symmetry group.
      */
     QVector<int> addBuilding(const QPoint &cell, const QString &type, int colorIndex,
-                              const QVector<Defender> &defenders = {});
+                              const QVector<Defender> &defenders = {},
+                              const QString &name = QString());
 
     /**
      * @brief Removes a building; if it belongs to a symmetry group the whole

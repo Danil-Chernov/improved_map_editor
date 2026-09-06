@@ -66,10 +66,16 @@ void TestMapProject::addBuildingStandalone()
     MapProject project;
     project.setMapSize(64);
 
-    const QVector<int> ids = project.addBuilding(QPoint(10, 10), QStringLiteral("Camp"), 0);
+    const QVector<int> ids = project.addBuilding(QPoint(10, 10), QStringLiteral("Camp"), 2, {},
+                                                QStringLiteral("Village 3"));
     QCOMPARE(ids.size(), 1);
     QCOMPARE(project.buildings().size(), 1);
-    QCOMPARE(project.buildings().first().symmetryGroupId, -1);
+
+    const Building &b = project.buildings().first();
+    QCOMPARE(b.symmetryGroupId, -1);
+    QCOMPARE(b.type, QStringLiteral("Camp"));
+    QCOMPARE(b.colorIndex, 2);
+    QCOMPARE(b.name, QStringLiteral("Village 3"));
 }
 
 void TestMapProject::addBuildingWithSymmetryGroups()

@@ -132,6 +132,12 @@ private slots:
      */
     void onUnusedStartsChanged();
 
+    /**
+     * @brief Pushes the effective building type (custom text overrides the
+     *        combo) to the canvas for Place mode.
+     */
+    void applyBuildingType();
+
     /** @brief Opens the guard-variant picker for the selected building slot. */
     void on_btnAssignSlotGuards_clicked();
 
@@ -216,6 +222,12 @@ private:
      * @brief Sets lblUnusedStatus from the current combo choices.
      */
     void updateUnusedStatusLabel();
+
+    /**
+     * @brief Repopulates cmbBuildingType from the catalog plus the project's
+     *        custom types, keeping the current selection.
+     */
+    void refreshBuildingTypeCombo();
 
     /**
      * @brief Rebuilds listBuildingSlots and the count label from the project.
