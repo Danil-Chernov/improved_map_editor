@@ -17,8 +17,8 @@ class MapProject;
  * Ports the MATLAB `generateMixedGroupsXML` / `generateStartsXML` /
  * `generatePlacementRulesXML` / `generateXML_all`. Coordinates use
  * MapGeometry::kCoordScale. Generated city / slot / unused-start groups and
- * rules come from PlacementRuleGenerator. The timonium (resource-patch) blocks
- * and resource-slot rules are not produced here yet.
+ * rules come from PlacementRuleGenerator; hand-placed resource patches become
+ * timonium blocks. Resource-slot rule generation is not covered yet.
  */
 namespace MapXmlWriter {
 

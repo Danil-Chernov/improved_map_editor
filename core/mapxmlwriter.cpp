@@ -11,7 +11,9 @@
 #include "mapgeometry.h"
 #include "mapproject.h"
 #include "placementrulegenerator.h"
+#include "resourcepatch.h"
 #include "startpoint.h"
+#include "timoniumtemplate.h"
 
 namespace {
 
@@ -99,6 +101,141 @@ QString castMemberBlock(const QString &groupName, const QVector<Building> &build
     }
     out += QStringLiteral("        <CAST_LANDSCAPES/>\n");
     out += QStringLiteral("      </CASTMEMBER>\n");
+    return out;
+}
+
+/**
+ * @brief One `<LANDSCAPE_ENTRY type="timonium">` for a resource patch.
+ * @param[in] patch The patch.
+ * @return XML text, or empty when the patch size has no template.
+ */
+QString timoniumEntry(const ResourcePatch &patch)
+{
+    const TimoniumTemplate *t = TimoniumTemplates::forSize(patch.size);
+    if (t == nullptr) {
+        return QString();
+    }
+
+    const long long left = MapGeometry::toCoord(patch.cell.x());
+    const long long top = MapGeometry::toCoord(patch.cell.y());
+    const QString name = patch.group;
+
+    QString out;
+    out += QStringLiteral("        <LANDSCAPE_ENTRY difficulty_flags=\"15\" type=\"timonium\" "
+                          "name=\"%1\">\n")
+               .arg(name);
+    out += QStringLiteral("          <ROOT disallow_direct_access=\"1\">\n");
+    out += QStringLiteral("            <HEADER encrypted=\"1\" encrypted_ver=\"1\" version=\"12\" "
+                          "filter_flags=\"-1025\"/>\n");
+    out += QStringLiteral("            <BOUNDS left=\"%1\" top=\"%2\" right=\"%3\" bottom=\"%4\"/>\n")
+               .arg(left)
+               .arg(top)
+               .arg(left + 1)
+               .arg(top + 1);
+    out += QStringLiteral("            <TIMONIUM_PATCHES>\n");
+    out += QStringLiteral("              <PATCH name=\"%1\" num_gatherers=\"%2\" active=\"0\" "
+                          "on_filename=\"timonium_%3.xml\">\n")
+               .arg(name)
+               .arg(patch.gatherers)
+               .arg(patch.size, 2, 10, QLatin1Char('0'));
+    out += QStringLiteral("                <ROOT disallow_direct_access=\"1\">\n");
+    out += QStringLiteral("                  <HEADER encrypted=\"1\" encrypted_ver=\"1\" "
+                          "version=\"12\" filter_flags=\"1024\"/>\n");
+    out += QStringLiteral("                  <BOUNDS left=\"%1\" top=\"%2\" right=\"%3\" "
+                          "bottom=\"%4\"/>\n")
+               .arg(left)
+               .arg(top)
+               .arg(left + t->patchWidth)
+               .arg(top + t->patchHeight);
+    out += QStringLiteral("                  <TERRAIN_VERTS binary_data=\"1\">\n");
+    out += QStringLiteral("                    <CORNER_VERTS num=\"%1\" compressed=\"1\" "
+                          "compressed_buff_size=\"%2\" "
+                          "xmlns:dt=\"urn:schemas-microsoft-com:datatypes\" dt:dt=\"bin.base64\" "
+                          "size=\"%3\">%4</CORNER_VERTS>\n")
+               .arg(t->cornerNum)
+               .arg(t->cornerBuffSize)
+               .arg(t->cornerSize)
+               .arg(t->cornerVerts);
+    out += QStringLiteral("                    <CENTER_VERT_COLORS compressed=\"1\" "
+                          "compressed_buff_size=\"%1\" "
+                          "xmlns:dt=\"urn:schemas-microsoft-com:datatypes\" dt:dt=\"bin.base64\" "
+                          "size=\"%2\" num=\"%3\">%4</CENTER_VERT_COLORS>\n")
+               .arg(t->centerBuffSize)
+               .arg(t->centerSize)
+               .arg(t->centerNum)
+               .arg(t->centerVerts);
+    out += QStringLiteral("                  </TERRAIN_VERTS>\n");
+    out += QStringLiteral("                  <TERRAIN_BASETYPES saved_with_mapindices=\"1\" "
+                          "binary_data=\"1\" compressed=\"1\" compressed_buff_size=\"%1\" "
+                          "xmlns:dt=\"urn:schemas-microsoft-com:datatypes\" dt:dt=\"bin.base64\" "
+                          "size=\"%2\" num=\"%3\">%4</TERRAIN_BASETYPES>\n")
+               .arg(t->baseBuffSize)
+               .arg(t->baseSize)
+               .arg(t->baseNum)
+               .arg(t->baseTypes);
+    out += QStringLiteral("                  <TERRAIN_CODES binary_data=\"1\">\n");
+    out += QStringLiteral("                    <TCOORD_CODES compressed=\"1\" "
+                          "compressed_buff_size=\"%1\" "
+                          "xmlns:dt=\"urn:schemas-microsoft-com:datatypes\" dt:dt=\"bin.base64\" "
+                          "size=\"%2\" num=\"%3\">%4</TCOORD_CODES>\n")
+               .arg(t->tcoordBuffSize)
+               .arg(t->tcoordSize)
+               .arg(t->tcoordNum)
+               .arg(t->tcoordCodes);
+    out += QStringLiteral("                    <WCOORD_CODES compressed=\"1\" "
+                          "compressed_buff_size=\"%1\" "
+                          "xmlns:dt=\"urn:schemas-microsoft-com:datatypes\" dt:dt=\"bin.base64\" "
+                          "size=\"%2\" num=\"%3\">%4</WCOORD_CODES>\n")
+               .arg(t->wcoordBuffSize)
+               .arg(t->wcoordSize)
+               .arg(t->wcoordNum)
+               .arg(t->wcoordCodes);
+    out += QStringLiteral("                  </TERRAIN_CODES>\n");
+    out += QStringLiteral("                  <TERRAIN_PREFABS binary_data=\"1\">\n");
+    out += QStringLiteral("                    <FILENAMES/>\n");
+    out += QStringLiteral("                    <CASTNAMES/>\n");
+    out += QStringLiteral("                    <PREFAB_INFO num=\"0\"/>\n");
+    out += QStringLiteral("                  </TERRAIN_PREFABS>\n");
+    out += QStringLiteral("                  <TREES version=\"1\"/>\n");
+    out += QStringLiteral("                  <GRASS/>\n");
+    out += QStringLiteral("                  <UNITS/>\n");
+    out += QStringLiteral("                  <BUILDS/>\n");
+    out += QStringLiteral("                  <ITEMS/>\n");
+    out += QStringLiteral("                </ROOT>\n");
+    out += QStringLiteral("              </PATCH>\n");
+    out += QStringLiteral("            </TIMONIUM_PATCHES>\n");
+    out += QStringLiteral("          </ROOT>\n");
+    out += QStringLiteral("        </LANDSCAPE_ENTRY>\n");
+    return out;
+}
+
+/**
+ * @brief `<CASTMEMBER>` blocks for the resource groups that hold patches.
+ * @param[in] project Project to read.
+ * @return XML text (empty when no patch exists).
+ */
+QString resourcePatchesBlock(const MapProject &project)
+{
+    const QVector<ResourcePatch> &patches = project.resourcePatches();
+
+    QString out;
+    for (const QString &groupName : project.resourceGroups()) {
+        QString entries;
+        for (const ResourcePatch &patch : patches) {
+            if (patch.group == groupName) {
+                entries += timoniumEntry(patch);
+            }
+        }
+        if (entries.isEmpty()) {
+            continue;
+        }
+        out += QStringLiteral("      <CASTMEMBER type=\"MixedGroup\" name=\"%1\" cx=\"-1\" cy=\"-1\" "
+                              "starting_location_index=\"-1\">\n")
+                   .arg(groupName);
+        out += entries;
+        out += QStringLiteral("        <CAST_LANDSCAPES/>\n");
+        out += QStringLiteral("      </CASTMEMBER>\n");
+    }
     return out;
 }
 
@@ -197,6 +334,8 @@ QString mixedGroupsBlock(const MapProject &project)
     for (const GeneratedGroup &group : generated.groups) {
         out += castMemberBlock(group.name, group.buildings, ordinal);
     }
+
+    out += resourcePatchesBlock(project);
     return out;
 }
 

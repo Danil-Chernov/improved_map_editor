@@ -35,6 +35,9 @@ private slots:
 
     /** @brief A guarded city adds its castmember and custom rule to the output. */
     void cityRulesFlowThrough();
+
+    /** @brief A resource patch becomes a timonium castmember with its template. */
+    void resourcePatchYieldsTimonium();
 };
 
 void TestMapXmlWriter::buildingEntryHasScaledBounds()
@@ -120,6 +123,20 @@ void TestMapXmlWriter::cityRulesFlowThrough()
     QVERIFY(rules.contains(QStringLiteral("name=\"Difficulty\"")));
     QVERIFY(rules.contains(QStringLiteral("name=\"City1_Easy_Rule\"")));
     QVERIFY(rules.contains(QStringLiteral("<MIXED_GROUP name=\"City1_Easy_V1\" multiplier=\"1\"/>")));
+}
+
+void TestMapXmlWriter::resourcePatchYieldsTimonium()
+{
+    MapProject project;
+    project.setMapSize(64);
+    project.setCurrentResourceSize(5);
+    project.addResourcePatch(QPoint(8, 8));
+
+    const QString xml = MapXmlWriter::mixedGroupsBlock(project);
+    QVERIFY(xml.contains(QStringLiteral("type=\"timonium\"")));
+    QVERIFY(xml.contains(QStringLiteral("on_filename=\"timonium_05.xml\"")));
+    QVERIFY(xml.contains(QStringLiteral("num_gatherers=\"5\"")));
+    QVERIFY(xml.contains(QStringLiteral("<CORNER_VERTS num=\"90\"")));   // size-5 template
 }
 
 QTEST_MAIN(TestMapXmlWriter)

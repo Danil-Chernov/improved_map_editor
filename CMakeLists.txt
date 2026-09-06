@@ -30,6 +30,8 @@ qt_add_library(prebuild_map_core STATIC
     core/placementrule.h
     core/placementrulegenerator.cpp
     core/placementrulegenerator.h
+    core/timoniumtemplate.cpp
+    core/timoniumtemplate.h
     core/mapxmlwriter.cpp
     core/mapxmlwriter.h
 )
