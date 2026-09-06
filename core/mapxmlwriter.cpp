@@ -5,6 +5,7 @@
 
 #include "mapxmlwriter.h"
 
+#include <QRegularExpression>
 #include <QStringList>
 
 #include "building.h"
@@ -415,6 +416,77 @@ QString standaloneMapDocument(const MapProject &project)
     out += placementRulesBlock(project);
     out += QStringLiteral("</MAP>\n");
     return out;
+}
+
+QString injectIntoMap(const QString &existingMap, const MapProject &project, bool *ok)
+{
+    const QString openTag = QStringLiteral("<CASTMEMBER type=\"Group\" name=\"Mixed Groups\">");
+    const int openPos = existingMap.indexOf(openTag);
+    if (openPos < 0) {
+        if (ok != nullptr) {
+            *ok = false;
+        }
+        return existingMap;
+    }
+
+    // Depth-scan from just after the opening tag to its matching </CASTMEMBER>.
+    const int scanStart = openPos + openTag.length();
+    int depth = 1;
+    int pos = scanStart;
+    int closeStart = -1;
+    while (pos < existingMap.length() && depth > 0) {
+        const int nextOpen = existingMap.indexOf(QStringLiteral("<CASTMEMBER"), pos);
+        const int nextClose = existingMap.indexOf(QStringLiteral("</CASTMEMBER>"), pos);
+        if (nextClose < 0) {
+            break;
+        }
+        if (nextOpen >= 0 && nextOpen < nextClose) {
+            ++depth;
+            pos = nextOpen + 11;
+        } else {
+            --depth;
+            if (depth == 0) {
+                closeStart = nextClose;
+            }
+            pos = nextClose + 13;
+        }
+    }
+    if (closeStart < 0) {
+        if (ok != nullptr) {
+            *ok = false;
+        }
+        return existingMap;
+    }
+
+    QString result = existingMap.left(scanStart) + QLatin1Char('\n') + mixedGroupsBlock(project)
+        + existingMap.mid(closeStart);
+
+    // Replace <STARTS .../> or <STARTS>...</STARTS>.
+    const QString startsXml = startsBlock(project).trimmed();
+    static const QRegularExpression startsRe(
+        QStringLiteral("<STARTS\\b[^>]*/>|<STARTS\\b[^>]*>.*?</STARTS>"),
+        QRegularExpression::DotMatchesEverythingOption);
+    if (result.contains(startsRe)) {
+        result.replace(startsRe, startsXml);
+    } else {
+        result.replace(QStringLiteral("</MAP>"), startsXml + QStringLiteral("\n</MAP>"));
+    }
+
+    // Replace the whole <PLACEMENT_RULES> element.
+    const QString rulesXml = placementRulesBlock(project).trimmed();
+    static const QRegularExpression rulesRe(
+        QStringLiteral("<PLACEMENT_RULES\\b[^>]*>.*?</PLACEMENT_RULES>"),
+        QRegularExpression::DotMatchesEverythingOption);
+    if (result.contains(rulesRe)) {
+        result.replace(rulesRe, rulesXml);
+    } else {
+        result.replace(QStringLiteral("</MAP>"), rulesXml + QStringLiteral("\n</MAP>"));
+    }
+
+    if (ok != nullptr) {
+        *ok = true;
+    }
+    return result;
 }
 
 }  // namespace MapXmlWriter

@@ -1304,7 +1304,28 @@ void MainWindow::on_actionSaveMap_triggered()
         return;
     }
 
-    if (writeTextFile(path, MapXmlWriter::standaloneMapDocument(*m_project))) {
+    QString content;
+    QFile existing(path);
+    if (existing.exists() && existing.open(QIODevice::ReadOnly)) {
+        bool ok = false;
+        const QString injected =
+            MapXmlWriter::injectIntoMap(QString::fromUtf8(existing.readAll()), *m_project, &ok);
+        if (ok) {
+            content = injected;
+        } else {
+            const auto answer = QMessageBox::question(
+                this, tr("Сохранение карты"),
+                tr("В файле не найден блок Mixed Groups. Перезаписать файл новой картой?"));
+            if (answer != QMessageBox::Yes) {
+                return;
+            }
+            content = MapXmlWriter::standaloneMapDocument(*m_project);
+        }
+    } else {
+        content = MapXmlWriter::standaloneMapDocument(*m_project);
+    }
+
+    if (writeTextFile(path, content)) {
         statusBar()->showMessage(tr("Сохранено: %1").arg(path), 5000);
     } else {
         QMessageBox::warning(this, tr("Сохранение карты"), tr("Не удалось записать файл."));

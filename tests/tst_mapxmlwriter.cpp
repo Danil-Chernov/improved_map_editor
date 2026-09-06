@@ -38,6 +38,9 @@ private slots:
 
     /** @brief A resource patch becomes a timonium castmember with its template. */
     void resourcePatchYieldsTimonium();
+
+    /** @brief injectIntoMap replaces the three sections and keeps the rest. */
+    void injectReplacesSections();
 };
 
 void TestMapXmlWriter::buildingEntryHasScaledBounds()
@@ -137,6 +140,43 @@ void TestMapXmlWriter::resourcePatchYieldsTimonium()
     QVERIFY(xml.contains(QStringLiteral("on_filename=\"timonium_05.xml\"")));
     QVERIFY(xml.contains(QStringLiteral("num_gatherers=\"5\"")));
     QVERIFY(xml.contains(QStringLiteral("<CORNER_VERTS num=\"90\"")));   // size-5 template
+}
+
+void TestMapXmlWriter::injectReplacesSections()
+{
+    const QString existing = QStringLiteral(
+        "<MAP map_xs=\"64\" map_ys=\"64\">\n"
+        "  <SOME_OTHER_STUFF keep=\"me\"/>\n"
+        "  <CASTMEMBERS>\n"
+        "    <CASTMEMBER type=\"Group\" name=\"Mixed Groups\">\n"
+        "      <CASTMEMBER type=\"MixedGroup\" name=\"OldGroup\">\n"
+        "        <CAST_LANDSCAPES/>\n"
+        "      </CASTMEMBER>\n"
+        "    </CASTMEMBER>\n"
+        "  </CASTMEMBERS>\n"
+        "  <STARTS random=\"0\"/>\n"
+        "  <FCOORDS_SEEN_BY_LEADER/>\n"
+        "  <PLACEMENT_RULES run_rules=\"1\">\n"
+        "    <OLD_RULE/>\n"
+        "  </PLACEMENT_RULES>\n"
+        "</MAP>\n");
+
+    MapProject project;
+    project.setMapSize(64);
+    project.addBuilding(QPoint(3, 3), QStringLiteral("Camp"), 0);
+    project.addStartPoint(QPoint(9, 9), 1);
+
+    bool ok = false;
+    const QString result = MapXmlWriter::injectIntoMap(existing, project, &ok);
+
+    QVERIFY(ok);
+    QVERIFY(result.contains(QStringLiteral("<SOME_OTHER_STUFF keep=\"me\"/>")));  // untouched
+    QVERIFY(!result.contains(QStringLiteral("OldGroup")));
+    QVERIFY(!result.contains(QStringLiteral("<OLD_RULE/>")));
+    QVERIFY(result.contains(QStringLiteral("type=\"build\"")));
+    QVERIFY(result.contains(QStringLiteral("<START x=\"9\" y=\"9\"")));
+    QVERIFY(result.contains(QStringLiteral("Goody Boxes 100x6")));
+    QCOMPARE(result.count(QStringLiteral("</MAP>")), 1);
 }
 
 QTEST_MAIN(TestMapXmlWriter)

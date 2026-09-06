@@ -60,6 +60,23 @@ QString fullFragment(const MapProject &project);
  */
 QString standaloneMapDocument(const MapProject &project);
 
+/**
+ * @brief Replaces the Mixed Groups, Starts and Placement Rules sections of an
+ *        existing game `.map` with the project's, leaving the rest intact.
+ *
+ * Ports the MATLAB `exportToMapFile` injection (replace mode only). The Mixed
+ * Groups `<CASTMEMBER type="Group" name="Mixed Groups">` element must be
+ * present; missing `<STARTS>` / `<PLACEMENT_RULES>` are inserted before
+ * `</MAP>`.
+ *
+ * @param[in] existingMap Full text of a `.map` document.
+ * @param[in] project Project to serialise.
+ * @param[out] ok When non-null, set to true on success, false when the Mixed
+ *             Groups anchor is missing (the input is then returned unchanged).
+ * @return The modified `.map` text.
+ */
+QString injectIntoMap(const QString &existingMap, const MapProject &project, bool *ok = nullptr);
+
 }  // namespace MapXmlWriter
 
 #endif // MAPXMLWRITER_H
