@@ -27,6 +27,9 @@ private slots:
 
     /** @brief An unused-start choice yields a type-4 rule and a centre group. */
     void unusedStartYieldsRule();
+
+    /** @brief Two slots with two rotation types yield a permutation chain. */
+    void slotsYieldPermutationChain();
 };
 
 void TestPlacementRuleGenerator::emptyWhenNothingConfigured()
@@ -101,6 +104,47 @@ void TestPlacementRuleGenerator::unusedStartYieldsRule()
     QVERIFY(group != out.groups.end());
     QCOMPARE(group->buildings.size(), 1);
     QCOMPARE(group->buildings.first().cell, QPoint(32, 32));
+}
+
+void TestPlacementRuleGenerator::slotsYieldPermutationChain()
+{
+    MapProject project;
+    project.setMapSize(64);
+    project.setSlotRotationTypes({ QStringLiteral("Camp"), QStringLiteral("Cave") });
+
+    const int variant = project.difficulty()->addVariant(0);
+    project.difficulty()->setVariantDefenders(0, variant, { { 1, QStringLiteral("Default") } });
+
+    const int slotA = project.addBuildingSlot(QPoint(10, 10)).first();
+    const int slotB = project.addBuildingSlot(QPoint(30, 30)).first();
+    project.setBuildingSlotVariants(slotA, 0, { variant });
+    project.setBuildingSlotVariants(slotB, 0, { variant });
+
+    const PlacementRuleGenerator::Output out = PlacementRuleGenerator::generate(project);
+
+    // Per-type variant groups for both slots.
+    QVERIFY(std::any_of(out.groups.begin(), out.groups.end(), [](const GeneratedGroup &g) {
+        return g.name == QStringLiteral("Slot1_Camp_Easy_V1");
+    }));
+    QVERIFY(std::any_of(out.groups.begin(), out.groups.end(), [](const GeneratedGroup &g) {
+        return g.name == QStringLiteral("Slot2_Cave_Easy_V1");
+    }));
+
+    // First slot of the chain has no prefix; the second depends on slot 1's pick.
+    const auto head = std::find_if(out.rules.begin(), out.rules.end(), [](const PlacementRule &r) {
+        return r.name == QStringLiteral("Slot1_Chain_Easy");
+    });
+    QVERIFY(head != out.rules.end());
+
+    const auto branch = std::find_if(out.rules.begin(), out.rules.end(), [](const PlacementRule &r) {
+        return r.name == QStringLiteral("Slot2_Chain_Easy_Camp");
+    });
+    QVERIFY(branch != out.rules.end());
+    QVERIFY(branch->dependant.contains(QStringLiteral("Diff_Easy")));
+    QVERIFY(branch->dependant.contains(QStringLiteral("Slot1_Camp_Easy_V1")));
+    // slot 2 cannot reuse Camp after slot 1 took it.
+    QVERIFY(std::none_of(branch->mixedGroups.begin(), branch->mixedGroups.end(),
+                         [](const RuleGroupRef &m) { return m.name.contains(QStringLiteral("_Camp_")); }));
 }
 
 QTEST_MAIN(TestPlacementRuleGenerator)

@@ -16,10 +16,11 @@ class MapProject;
  * @brief Builds the `Difficulty` rule, the `Diff_*` marker groups and the
  *        per-city / per-unused-start groups and rules from a MapProject.
  *
- * Ports the MATLAB `generateCityRules` and `generateUnusedStartGroups`. Slot
- * and resource-slot rule generation (`generateSlotRules`, `addPermutationRules`,
- * `generateResourceRules`) are not covered yet. When nothing in the
- * auto-generator is configured the result is empty.
+ * Ports the MATLAB `generateCityRules`, `generateSlotRules` /
+ * `addPermutationRules` and `generateUnusedStartGroups`. Resource-slot rule
+ * generation (`generateResourceRules`) is not covered yet, since it needs the
+ * timonium patch templates. When nothing in the auto-generator is configured
+ * the result is empty.
  */
 namespace PlacementRuleGenerator {
 

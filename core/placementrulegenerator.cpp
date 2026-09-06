@@ -5,11 +5,15 @@
 
 #include "placementrulegenerator.h"
 
+#include "buildingslot.h"
 #include "city.h"
 #include "difficultymodel.h"
 #include "mapproject.h"
 
 namespace {
+
+/** @brief Largest rotation-type count `addPermutationRules` will process. */
+const int kMaxRotationTypes = 5;
 
 /**
  * @brief `Diff_Easy` / `Diff_Medium` / `Diff_Hard` for a level.
@@ -56,13 +60,42 @@ int variantOrdinal(const DifficultyModel &difficulty, int level, int variantId)
 }
 
 /**
+ * @brief The rotation types the slot generator uses, capped at kMaxRotationTypes.
+ * @param[in] project Project to read.
+ * @return De-duplicated type ids, at most kMaxRotationTypes of them.
+ */
+QStringList rotationTypes(const MapProject &project)
+{
+    QStringList out;
+    for (const QString &type : project.slotRotationTypes()) {
+        if (!out.contains(type)) {
+            out << type;
+        }
+        if (out.size() == kMaxRotationTypes) {
+            break;
+        }
+    }
+    return out;
+}
+
+/**
+ * @brief Whether the building-slot generator has enough to run.
+ * @param[in] project Project to inspect.
+ * @return true when there is at least one slot and one rotation type.
+ */
+bool hasSlotGenerator(const MapProject &project)
+{
+    return !project.buildingSlots().isEmpty() && !rotationTypes(project).isEmpty();
+}
+
+/**
  * @brief Whether any auto-generator feature is configured.
  * @param[in] project Project to inspect.
- * @return true when at least one city or unused-start variant exists.
+ * @return true when at least one city, slot rotation or unused-start exists.
  */
 bool hasAutoGenerator(const MapProject &project)
 {
-    if (!project.cities().isEmpty()) {
+    if (!project.cities().isEmpty() || hasSlotGenerator(project)) {
         return true;
     }
     for (int level = 0; level < DifficultyModel::kLevelCount; ++level) {
@@ -71,6 +104,94 @@ bool hasAutoGenerator(const MapProject &project)
         }
     }
     return false;
+}
+
+/**
+ * @brief The `Slot<n>_<type>_<level>_V<ord>` mixed-group name.
+ * @param[in] slotOrdinal One-based slot index.
+ * @param[in] type Building type id.
+ * @param[in] level Difficulty level index, 0-2.
+ * @param[in] variantOrd One-based variant position.
+ * @return The group name.
+ */
+QString slotGroupName(int slotOrdinal, const QString &type, int level, int variantOrd)
+{
+    return QStringLiteral("Slot%1_%2_%3_V%4")
+        .arg(slotOrdinal)
+        .arg(type)
+        .arg(DifficultyModel::levelName(level))
+        .arg(variantOrd);
+}
+
+/**
+ * @brief Recursively emits the permutation-chain rules for a group of slots.
+ *
+ * Ports the MATLAB `addPermutationRules`: at each depth the current slot may
+ * take any rotation type not used by earlier slots in the chain, and the rule
+ * depends on the groups chosen for those earlier slots.
+ *
+ * @param[in,out] out Accumulating generator output.
+ * @param[in] difficulty Variant pools, for resolving variant ordinals.
+ * @param[in] project Project, for slot points and guard variants.
+ * @param[in] level Difficulty level index, 0-2.
+ * @param[in] slotIndices Zero-based indices of the slots in this chain.
+ * @param[in] depth Current position within @p slotIndices.
+ * @param[in] prevTypes Types already assigned to slots 0..depth-1 of the chain.
+ * @param[in] types The rotation type list.
+ */
+void addPermutationRules(PlacementRuleGenerator::Output &out, const DifficultyModel &difficulty,
+                         const MapProject &project, int level, const QVector<int> &slotIndices,
+                         int depth, const QStringList &prevTypes, const QStringList &types)
+{
+    const int currentSlot = slotIndices.at(depth);
+    const int slotOrdinal = currentSlot + 1;
+    const QVector<int> slotVariants =
+        project.buildingSlots().at(currentSlot).variantsByLevel.value(level);
+
+    QStringList allowed;
+    for (const QString &type : types) {
+        if (!prevTypes.contains(type)) {
+            allowed << type;
+        }
+    }
+
+    PlacementRule rule;
+    rule.name = QStringLiteral("Slot%1_Chain_%2%3")
+                    .arg(slotOrdinal)
+                    .arg(DifficultyModel::levelName(level))
+                    .arg(prevTypes.isEmpty() ? QString()
+                                             : QStringLiteral("_") + prevTypes.join(QLatin1Char('_')));
+
+    for (const QString &type : allowed) {
+        for (int variantId : slotVariants) {
+            const int ord = variantOrdinal(difficulty, level, variantId);
+            rule.mixedGroups.append({ slotGroupName(slotOrdinal, type, level, ord),
+                                      QStringLiteral("1") });
+        }
+    }
+
+    rule.dependant << diffGroupName(level);
+    for (int p = 0; p < prevTypes.size(); ++p) {
+        const int prevSlot = slotIndices.at(p);
+        const QVector<int> prevVariants =
+            project.buildingSlots().at(prevSlot).variantsByLevel.value(level);
+        for (int variantId : prevVariants) {
+            const int ord = variantOrdinal(difficulty, level, variantId);
+            rule.dependant << slotGroupName(prevSlot + 1, prevTypes.at(p), level, ord);
+        }
+    }
+    rule.exclusive = otherDiffGroups(level);
+
+    if (!rule.mixedGroups.isEmpty()) {
+        out.rules.append(rule);
+    }
+
+    if (depth + 1 < slotIndices.size()) {
+        for (const QString &type : allowed) {
+            addPermutationRules(out, difficulty, project, level, slotIndices, depth + 1,
+                                QStringList(prevTypes) << type, types);
+        }
+    }
 }
 
 }  // namespace
@@ -142,6 +263,71 @@ Output generate(const MapProject &project)
             }
         }
         ++cityOrdinal;
+    }
+
+    // Building slots: Slot<n>_<type>_<level>_V<k> groups + permutation-chain
+    // rules for full groups of k slots, plain rules for the remainder.
+    if (hasSlotGenerator(project)) {
+        const QStringList types = rotationTypes(project);
+        const QVector<BuildingSlot> &slotList = project.buildingSlots();
+        const int k = types.size();
+        const int n = slotList.size();
+
+        for (int si = 0; si < n; ++si) {
+            const BuildingSlot &slot = slotList.at(si);
+            for (int level = 0; level < BuildingSlot::kLevelCount; ++level) {
+                for (int variantId : slot.variantsByLevel.value(level)) {
+                    const DefenderVariant *variant = difficulty.variant(level, variantId);
+                    if (variant == nullptr) {
+                        continue;
+                    }
+                    const int ord = variantOrdinal(difficulty, level, variantId);
+                    for (const QString &type : types) {
+                        GeneratedGroup group;
+                        group.name = slotGroupName(si + 1, type, level, ord);
+                        for (const QPoint &cell : slot.cells) {
+                            Building b;
+                            b.cell = cell;
+                            b.type = type;
+                            b.name = QStringLiteral("Slot%1_%2").arg(si + 1).arg(type);
+                            b.defenders = variant->defenders;
+                            group.buildings.append(b);
+                        }
+                        out.groups.append(group);
+                    }
+                }
+            }
+        }
+
+        for (int level = 0; level < BuildingSlot::kLevelCount; ++level) {
+            const int fullGroups = n / k;
+            for (int g = 0; g < fullGroups; ++g) {
+                QVector<int> chain;
+                for (int d = 0; d < k; ++d) {
+                    chain.append(g * k + d);
+                }
+                addPermutationRules(out, difficulty, project, level, chain, 0, {}, types);
+            }
+
+            for (int si = fullGroups * k; si < n; ++si) {
+                PlacementRule rule;
+                rule.name = QStringLiteral("Slot%1_%2_Indep")
+                                .arg(si + 1)
+                                .arg(DifficultyModel::levelName(level));
+                for (const QString &type : types) {
+                    for (int variantId : slotList.at(si).variantsByLevel.value(level)) {
+                        const int ord = variantOrdinal(difficulty, level, variantId);
+                        rule.mixedGroups.append({ slotGroupName(si + 1, type, level, ord),
+                                                  QStringLiteral("1") });
+                    }
+                }
+                rule.dependant = { diffGroupName(level) };
+                rule.exclusive = otherDiffGroups(level);
+                if (!rule.mixedGroups.isEmpty()) {
+                    out.rules.append(rule);
+                }
+            }
+        }
     }
 
     // Unused starts: a SmallCity at the map centre per configured level.
