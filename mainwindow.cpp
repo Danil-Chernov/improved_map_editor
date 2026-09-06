@@ -7,10 +7,13 @@
 #include "ui_mainwindow.h"
 
 #include <QAbstractButton>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLayoutItem>
 #include <QLineEdit>
@@ -1187,6 +1190,85 @@ bool writeTextFile(const QString &path, const QString &text)
 }
 
 }  // namespace
+
+void MainWindow::syncFromProject()
+{
+    const QSignalBlocker sizeBlocker(ui->spinMapSize);
+    ui->spinMapSize->setValue(m_project->mapSize());
+
+    const SymmetryModel &s = m_project->symmetry();
+    const QList<QCheckBox *> toggles = { ui->chkSymX,          ui->chkSymY,
+                                         ui->chkSymDiag1,      ui->chkSymDiag2,
+                                         ui->chkStepSymmetry,  ui->chkRotational };
+    for (QCheckBox *box : toggles) {
+        box->blockSignals(true);
+    }
+    ui->chkSymX->setChecked(s.mirrorX);
+    ui->chkSymY->setChecked(s.mirrorY);
+    ui->chkSymDiag1->setChecked(s.mirrorDiag1);
+    ui->chkSymDiag2->setChecked(s.mirrorDiag2);
+    ui->chkStepSymmetry->setChecked(s.stepMode);
+    ui->chkRotational->setChecked(s.rotational);
+    for (QCheckBox *box : toggles) {
+        box->blockSignals(false);
+    }
+    {
+        const QSignalBlocker playerBlocker(ui->spinPlayerCount);
+        ui->spinPlayerCount->setValue(s.playerCount);
+    }
+
+    onSymmetryControlsChanged();
+}
+
+void MainWindow::on_actionNewProject_triggered()
+{
+    m_project->loadFrom(MapProject().toJson());
+    syncFromProject();
+    statusBar()->showMessage(tr("Новый проект"), 3000);
+}
+
+void MainWindow::on_actionOpenProject_triggered()
+{
+    const QString path = QFileDialog::getOpenFileName(this, tr("Открыть проект"), QString(),
+                                                      tr("Проект (*.pmproj)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(this, tr("Открытие проекта"), tr("Не удалось прочитать файл."));
+        return;
+    }
+
+    QJsonParseError error;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &error);
+    if (error.error != QJsonParseError::NoError || !doc.isObject()
+        || !m_project->loadFrom(doc.object())) {
+        QMessageBox::warning(this, tr("Открытие проекта"), tr("Файл не является проектом редактора."));
+        return;
+    }
+    syncFromProject();
+    statusBar()->showMessage(tr("Загружено: %1").arg(path), 5000);
+}
+
+void MainWindow::on_actionSaveProject_triggered()
+{
+    QString path = QFileDialog::getSaveFileName(this, tr("Сохранить проект"), QString(),
+                                                tr("Проект (*.pmproj)"));
+    if (path.isEmpty()) {
+        return;
+    }
+    if (!path.endsWith(QStringLiteral(".pmproj"), Qt::CaseInsensitive)) {
+        path += QStringLiteral(".pmproj");
+    }
+
+    if (writeTextFile(path, QString::fromUtf8(QJsonDocument(m_project->toJson()).toJson()))) {
+        statusBar()->showMessage(tr("Сохранено: %1").arg(path), 5000);
+    } else {
+        QMessageBox::warning(this, tr("Сохранение проекта"), tr("Не удалось записать файл."));
+    }
+}
 
 void MainWindow::on_actionOpenMap_triggered()
 {

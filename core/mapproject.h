@@ -6,6 +6,7 @@
 #ifndef MAPPROJECT_H
 #define MAPPROJECT_H
 
+#include <QJsonObject>
 #include <QObject>
 #include <QStringList>
 #include <QVector>
@@ -86,6 +87,19 @@ public:
      * @return Non-owning pointer to the child DifficultyModel; never nullptr.
      */
     DifficultyModel *difficulty() const;
+
+    /**
+     * @brief Serialises the entire project to a JSON object.
+     * @return A JSON object accepted by loadFrom().
+     */
+    QJsonObject toJson() const;
+
+    /**
+     * @brief Replaces every field of the project from a toJson() object.
+     * @param[in] json Project JSON.
+     * @return true if @p json is a recognised project document.
+     */
+    bool loadFrom(const QJsonObject &json);
 
     /**
      * @brief All auto-generator cities, in creation order.

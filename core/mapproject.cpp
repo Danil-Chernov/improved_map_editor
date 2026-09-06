@@ -7,6 +7,9 @@
 
 #include <algorithm>
 
+#include <QJsonArray>
+#include <QJsonValue>
+
 #include "difficultymodel.h"
 #include "mapgeometry.h"
 
@@ -931,4 +934,345 @@ bool MapProject::setResourceSlotSizes(int slotId, const QVector<int> &sizes)
         }
     }
     return false;
+}
+
+// ---------------------------------------------------------------------------
+// JSON serialisation
+// ---------------------------------------------------------------------------
+
+namespace {
+
+QJsonObject pointToJson(const QPoint &p)
+{
+    return QJsonObject{ { QStringLiteral("x"), p.x() }, { QStringLiteral("y"), p.y() } };
+}
+
+QPoint pointFromJson(const QJsonObject &o)
+{
+    return QPoint(o.value(QStringLiteral("x")).toInt(), o.value(QStringLiteral("y")).toInt());
+}
+
+QJsonArray intVectorToJson(const QVector<int> &v)
+{
+    QJsonArray a;
+    for (int n : v) {
+        a.append(n);
+    }
+    return a;
+}
+
+QVector<int> intVectorFromJson(const QJsonArray &a)
+{
+    QVector<int> v;
+    for (const QJsonValue &n : a) {
+        v.append(n.toInt());
+    }
+    return v;
+}
+
+QJsonArray stringListToJson(const QStringList &list)
+{
+    QJsonArray a;
+    for (const QString &s : list) {
+        a.append(s);
+    }
+    return a;
+}
+
+QStringList stringListFromJson(const QJsonArray &a)
+{
+    QStringList list;
+    for (const QJsonValue &v : a) {
+        list.append(v.toString());
+    }
+    return list;
+}
+
+QJsonArray defendersToJson(const QVector<Defender> &defenders)
+{
+    QJsonArray a;
+    for (const Defender &d : defenders) {
+        a.append(QJsonObject{ { QStringLiteral("count"), d.count },
+                              { QStringLiteral("unit"), d.unit } });
+    }
+    return a;
+}
+
+QVector<Defender> defendersFromJson(const QJsonArray &a)
+{
+    QVector<Defender> out;
+    for (const QJsonValue &v : a) {
+        const QJsonObject o = v.toObject();
+        out.append({ o.value(QStringLiteral("count")).toInt(1),
+                     o.value(QStringLiteral("unit")).toString(QStringLiteral("Default")) });
+    }
+    return out;
+}
+
+QJsonArray cellsToJson(const QVector<QPoint> &cells)
+{
+    QJsonArray a;
+    for (const QPoint &c : cells) {
+        a.append(pointToJson(c));
+    }
+    return a;
+}
+
+QVector<QPoint> cellsFromJson(const QJsonArray &a)
+{
+    QVector<QPoint> cells;
+    for (const QJsonValue &v : a) {
+        cells.append(pointFromJson(v.toObject()));
+    }
+    return cells;
+}
+
+QJsonArray variantsByLevelToJson(const QVector<QVector<int>> &byLevel)
+{
+    QJsonArray a;
+    for (const QVector<int> &ids : byLevel) {
+        a.append(intVectorToJson(ids));
+    }
+    return a;
+}
+
+QVector<QVector<int>> variantsByLevelFromJson(const QJsonArray &a, int levels)
+{
+    QVector<QVector<int>> out(levels);
+    for (int i = 0; i < levels && i < a.size(); ++i) {
+        out[i] = intVectorFromJson(a.at(i).toArray());
+    }
+    return out;
+}
+
+}  // namespace
+
+QJsonObject MapProject::toJson() const
+{
+    QJsonObject root;
+    root[QStringLiteral("format")] = QStringLiteral("prebuild_map_editor.project");
+    root[QStringLiteral("version")] = 1;
+    root[QStringLiteral("mapSize")] = m_mapSize;
+
+    root[QStringLiteral("symmetry")] = QJsonObject{
+        { QStringLiteral("mirrorX"), m_symmetry.mirrorX },
+        { QStringLiteral("mirrorY"), m_symmetry.mirrorY },
+        { QStringLiteral("mirrorDiag1"), m_symmetry.mirrorDiag1 },
+        { QStringLiteral("mirrorDiag2"), m_symmetry.mirrorDiag2 },
+        { QStringLiteral("stepMode"), m_symmetry.stepMode },
+        { QStringLiteral("rotational"), m_symmetry.rotational },
+        { QStringLiteral("playerCount"), m_symmetry.playerCount },
+    };
+
+    QJsonArray buildings;
+    for (const Building &b : m_buildings) {
+        buildings.append(QJsonObject{
+            { QStringLiteral("id"), b.id },
+            { QStringLiteral("cell"), pointToJson(b.cell) },
+            { QStringLiteral("type"), b.type },
+            { QStringLiteral("name"), b.name },
+            { QStringLiteral("colorIndex"), b.colorIndex },
+            { QStringLiteral("symmetryGroupId"), b.symmetryGroupId },
+            { QStringLiteral("mixedGroup"), b.mixedGroup },
+            { QStringLiteral("defenders"), defendersToJson(b.defenders) },
+        });
+    }
+    root[QStringLiteral("buildings")] = buildings;
+    root[QStringLiteral("nextBuildingId")] = m_nextBuildingId;
+    root[QStringLiteral("nextSymmetryGroupId")] = m_nextSymmetryGroupId;
+
+    QJsonArray startPoints;
+    for (const StartPoint &sp : m_startPoints) {
+        startPoints.append(QJsonObject{ { QStringLiteral("id"), sp.id },
+                                        { QStringLiteral("cell"), pointToJson(sp.cell) },
+                                        { QStringLiteral("group"), sp.group } });
+    }
+    root[QStringLiteral("startPoints")] = startPoints;
+    root[QStringLiteral("nextStartPointId")] = m_nextStartPointId;
+
+    root[QStringLiteral("difficulty")] = m_difficulty->toJson();
+
+    QJsonArray cities;
+    for (const City &c : m_cities) {
+        cities.append(QJsonObject{ { QStringLiteral("id"), c.id },
+                                   { QStringLiteral("cells"), cellsToJson(c.cells) },
+                                   { QStringLiteral("variantsByLevel"),
+                                     variantsByLevelToJson(c.variantsByLevel) } });
+    }
+    root[QStringLiteral("cities")] = cities;
+    root[QStringLiteral("nextCityId")] = m_nextCityId;
+
+    QJsonArray buildingSlots;
+    for (const BuildingSlot &s : m_buildingSlots) {
+        buildingSlots.append(QJsonObject{ { QStringLiteral("id"), s.id },
+                                          { QStringLiteral("cells"), cellsToJson(s.cells) },
+                                          { QStringLiteral("variantsByLevel"),
+                                            variantsByLevelToJson(s.variantsByLevel) } });
+    }
+    root[QStringLiteral("buildingSlots")] = buildingSlots;
+    root[QStringLiteral("nextBuildingSlotId")] = m_nextBuildingSlotId;
+    root[QStringLiteral("slotRotationTypes")] = stringListToJson(m_slotRotationTypes);
+    root[QStringLiteral("customBuildingTypes")] = stringListToJson(m_customBuildingTypes);
+
+    QJsonArray resourceSlots;
+    for (const ResourceSlot &s : m_resourceSlots) {
+        resourceSlots.append(QJsonObject{ { QStringLiteral("id"), s.id },
+                                          { QStringLiteral("cells"), cellsToJson(s.cells) },
+                                          { QStringLiteral("sizes"), intVectorToJson(s.sizes) } });
+    }
+    root[QStringLiteral("resourceSlots")] = resourceSlots;
+    root[QStringLiteral("nextResourceSlotId")] = m_nextResourceSlotId;
+
+    QJsonArray resourcePatches;
+    for (const ResourcePatch &p : m_resourcePatches) {
+        resourcePatches.append(QJsonObject{ { QStringLiteral("id"), p.id },
+                                            { QStringLiteral("cell"), pointToJson(p.cell) },
+                                            { QStringLiteral("size"), p.size },
+                                            { QStringLiteral("gatherers"), p.gatherers },
+                                            { QStringLiteral("group"), p.group } });
+    }
+    root[QStringLiteral("resourcePatches")] = resourcePatches;
+    root[QStringLiteral("nextResourcePatchId")] = m_nextResourcePatchId;
+    root[QStringLiteral("resourceGroups")] = stringListToJson(m_resourceGroups);
+    root[QStringLiteral("currentResourceGroup")] = m_currentResourceGroup;
+    root[QStringLiteral("currentResourceSize")] = m_currentResourceSize;
+
+    root[QStringLiteral("mixedGroups")] = stringListToJson(m_mixedGroups);
+    root[QStringLiteral("currentMixedGroup")] = m_currentMixedGroup;
+    root[QStringLiteral("unusedStartVariants")] = intVectorToJson(m_unusedStartVariants);
+
+    return root;
+}
+
+bool MapProject::loadFrom(const QJsonObject &json)
+{
+    if (json.value(QStringLiteral("format")).toString()
+        != QStringLiteral("prebuild_map_editor.project")) {
+        return false;
+    }
+
+    m_mapSize = MapGeometry::clampMapSize(
+        json.value(QStringLiteral("mapSize")).toInt(MapGeometry::kMaxMapSize));
+
+    const QJsonObject sym = json.value(QStringLiteral("symmetry")).toObject();
+    m_symmetry.mirrorX = sym.value(QStringLiteral("mirrorX")).toBool();
+    m_symmetry.mirrorY = sym.value(QStringLiteral("mirrorY")).toBool();
+    m_symmetry.mirrorDiag1 = sym.value(QStringLiteral("mirrorDiag1")).toBool();
+    m_symmetry.mirrorDiag2 = sym.value(QStringLiteral("mirrorDiag2")).toBool();
+    m_symmetry.stepMode = sym.value(QStringLiteral("stepMode")).toBool();
+    m_symmetry.rotational = sym.value(QStringLiteral("rotational")).toBool();
+    m_symmetry.playerCount = sym.value(QStringLiteral("playerCount")).toInt(2);
+
+    m_buildings.clear();
+    for (const QJsonValue &v : json.value(QStringLiteral("buildings")).toArray()) {
+        const QJsonObject o = v.toObject();
+        Building b;
+        b.id = o.value(QStringLiteral("id")).toInt();
+        b.cell = pointFromJson(o.value(QStringLiteral("cell")).toObject());
+        b.type = o.value(QStringLiteral("type")).toString();
+        b.name = o.value(QStringLiteral("name")).toString();
+        b.colorIndex = o.value(QStringLiteral("colorIndex")).toInt();
+        b.symmetryGroupId = o.value(QStringLiteral("symmetryGroupId")).toInt(-1);
+        b.mixedGroup = o.value(QStringLiteral("mixedGroup")).toString();
+        b.defenders = defendersFromJson(o.value(QStringLiteral("defenders")).toArray());
+        m_buildings.append(b);
+    }
+    m_nextBuildingId = json.value(QStringLiteral("nextBuildingId")).toInt(m_buildings.size() + 1);
+    m_nextSymmetryGroupId = json.value(QStringLiteral("nextSymmetryGroupId")).toInt(1);
+
+    m_startPoints.clear();
+    for (const QJsonValue &v : json.value(QStringLiteral("startPoints")).toArray()) {
+        const QJsonObject o = v.toObject();
+        StartPoint sp;
+        sp.id = o.value(QStringLiteral("id")).toInt();
+        sp.cell = pointFromJson(o.value(QStringLiteral("cell")).toObject());
+        sp.group = o.value(QStringLiteral("group")).toInt();
+        m_startPoints.append(sp);
+    }
+    m_nextStartPointId = json.value(QStringLiteral("nextStartPointId")).toInt(m_startPoints.size() + 1);
+
+    m_difficulty->loadFrom(json.value(QStringLiteral("difficulty")).toObject());
+
+    m_cities.clear();
+    for (const QJsonValue &v : json.value(QStringLiteral("cities")).toArray()) {
+        const QJsonObject o = v.toObject();
+        City c;
+        c.id = o.value(QStringLiteral("id")).toInt();
+        c.cells = cellsFromJson(o.value(QStringLiteral("cells")).toArray());
+        c.variantsByLevel = variantsByLevelFromJson(
+            o.value(QStringLiteral("variantsByLevel")).toArray(), City::kLevelCount);
+        m_cities.append(c);
+    }
+    m_nextCityId = json.value(QStringLiteral("nextCityId")).toInt(m_cities.size() + 1);
+
+    m_buildingSlots.clear();
+    for (const QJsonValue &v : json.value(QStringLiteral("buildingSlots")).toArray()) {
+        const QJsonObject o = v.toObject();
+        BuildingSlot s;
+        s.id = o.value(QStringLiteral("id")).toInt();
+        s.cells = cellsFromJson(o.value(QStringLiteral("cells")).toArray());
+        s.variantsByLevel = variantsByLevelFromJson(
+            o.value(QStringLiteral("variantsByLevel")).toArray(), BuildingSlot::kLevelCount);
+        m_buildingSlots.append(s);
+    }
+    m_nextBuildingSlotId =
+        json.value(QStringLiteral("nextBuildingSlotId")).toInt(m_buildingSlots.size() + 1);
+    m_slotRotationTypes = stringListFromJson(json.value(QStringLiteral("slotRotationTypes")).toArray());
+    m_customBuildingTypes =
+        stringListFromJson(json.value(QStringLiteral("customBuildingTypes")).toArray());
+
+    m_resourceSlots.clear();
+    for (const QJsonValue &v : json.value(QStringLiteral("resourceSlots")).toArray()) {
+        const QJsonObject o = v.toObject();
+        ResourceSlot s;
+        s.id = o.value(QStringLiteral("id")).toInt();
+        s.cells = cellsFromJson(o.value(QStringLiteral("cells")).toArray());
+        s.sizes = intVectorFromJson(o.value(QStringLiteral("sizes")).toArray());
+        m_resourceSlots.append(s);
+    }
+    m_nextResourceSlotId =
+        json.value(QStringLiteral("nextResourceSlotId")).toInt(m_resourceSlots.size() + 1);
+
+    m_resourcePatches.clear();
+    for (const QJsonValue &v : json.value(QStringLiteral("resourcePatches")).toArray()) {
+        const QJsonObject o = v.toObject();
+        ResourcePatch p;
+        p.id = o.value(QStringLiteral("id")).toInt();
+        p.cell = pointFromJson(o.value(QStringLiteral("cell")).toObject());
+        p.size = o.value(QStringLiteral("size")).toInt(4);
+        p.gatherers = o.value(QStringLiteral("gatherers")).toInt(p.size);
+        p.group = o.value(QStringLiteral("group")).toString();
+        m_resourcePatches.append(p);
+    }
+    m_nextResourcePatchId =
+        json.value(QStringLiteral("nextResourcePatchId")).toInt(m_resourcePatches.size() + 1);
+    m_resourceGroups = stringListFromJson(json.value(QStringLiteral("resourceGroups")).toArray());
+    if (m_resourceGroups.isEmpty()) {
+        m_resourceGroups = QStringList{ QStringLiteral("Resource") };
+    }
+    m_currentResourceGroup = json.value(QStringLiteral("currentResourceGroup")).toString();
+    if (!m_resourceGroups.contains(m_currentResourceGroup)) {
+        m_currentResourceGroup = m_resourceGroups.first();
+    }
+    m_currentResourceSize = std::max(
+        ResourcePatch::kMinSize,
+        std::min(ResourcePatch::kMaxSize, json.value(QStringLiteral("currentResourceSize")).toInt(4)));
+
+    m_mixedGroups = stringListFromJson(json.value(QStringLiteral("mixedGroups")).toArray());
+    if (m_mixedGroups.isEmpty()) {
+        m_mixedGroups = QStringList{ QStringLiteral("Mix_group_unique_name") };
+    }
+    m_currentMixedGroup = json.value(QStringLiteral("currentMixedGroup")).toString();
+    if (!m_mixedGroups.contains(m_currentMixedGroup)) {
+        m_currentMixedGroup = m_mixedGroups.first();
+    }
+
+    m_unusedStartVariants =
+        intVectorFromJson(json.value(QStringLiteral("unusedStartVariants")).toArray());
+    m_unusedStartVariants.resize(DifficultyModel::kLevelCount);
+
+    emit mapSizeChanged(m_mapSize);
+    emit symmetryChanged();
+    emit changed();
+    return true;
 }

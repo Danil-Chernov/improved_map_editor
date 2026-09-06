@@ -5,6 +5,9 @@
 
 #include <QtTest/QtTest>
 
+#include <QJsonDocument>
+
+#include "core/difficultymodel.h"
 #include "core/mapproject.h"
 
 /**
@@ -65,6 +68,9 @@ private slots:
 
     /** @brief Patches take the current group and size; group ops cascade. */
     void resourcePatchesLifecycle();
+
+    /** @brief toJson()/loadFrom() round-trips the whole project. */
+    void jsonRoundTrip();
 };
 
 void TestMapProject::addBuildingStandalone()
@@ -342,6 +348,51 @@ void TestMapProject::resourcePatchesLifecycle()
     QVERIFY(project.removeResourceGroup(QStringLiteral("Ore")));
     QCOMPARE(project.resourcePatches().size(), 1);   // p2 gone with its group
     QVERIFY(!project.removeResourceGroup(project.currentResourceGroup()));
+}
+
+void TestMapProject::jsonRoundTrip()
+{
+    MapProject source;
+    source.setMapSize(48);
+
+    SymmetryModel sym;
+    sym.mirrorX = true;
+    sym.rotational = true;
+    sym.playerCount = 4;
+    source.setSymmetry(sym);
+
+    source.addBuilding(QPoint(10, 12), QStringLiteral("Camp"), 3,
+                       { { 2, QStringLiteral("Default") } }, QStringLiteral("Village 7"));
+    source.addStartPoint(QPoint(5, 5), 2);
+    source.createMixedGroup(QStringLiteral("Grp2"));
+
+    const int variant = source.difficulty()->addVariant(0);
+    source.difficulty()->setVariantDefenders(0, variant, { { 1, QStringLiteral("Barbarian") } });
+    const int cityId = source.addCity(QPoint(20, 20)).first();
+    source.setCityVariants(cityId, 0, { variant });
+
+    source.setCurrentResourceSize(7);
+    source.addResourcePatch(QPoint(30, 30));
+
+    MapProject loaded;
+    QVERIFY(loaded.loadFrom(source.toJson()));
+
+    QCOMPARE(loaded.mapSize(), 48);
+    QCOMPARE(loaded.symmetry().mirrorX, true);
+    QCOMPARE(loaded.symmetry().playerCount, 4);
+    QCOMPARE(loaded.buildings().size(), source.buildings().size());
+    QCOMPARE(loaded.buildings().first().name, QStringLiteral("Village 7"));
+    QCOMPARE(loaded.buildings().first().defenders.size(), 1);
+    QCOMPARE(loaded.startPoints().size(), source.startPoints().size());
+    QVERIFY(loaded.mixedGroups().contains(QStringLiteral("Grp2")));
+    QCOMPARE(loaded.cities().size(), source.cities().size());
+    QCOMPARE(loaded.city(loaded.cities().first().id)->variantsByLevel.at(0), QVector<int>{ variant });
+    QCOMPARE(loaded.difficulty()->variants(0).size(), 1);
+    QCOMPARE(loaded.resourcePatches().size(), source.resourcePatches().size());
+    QCOMPARE(loaded.resourcePatches().first().size, 7);
+
+    // A round-tripped project serialises to the same JSON again.
+    QCOMPARE(QJsonDocument(loaded.toJson()), QJsonDocument(source.toJson()));
 }
 
 QTEST_MAIN(TestMapProject)

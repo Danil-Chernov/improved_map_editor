@@ -6,6 +6,7 @@
 #ifndef DIFFICULTYMODEL_H
 #define DIFFICULTYMODEL_H
 
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QVector>
@@ -55,6 +56,18 @@ public:
      * @return Pointer to the variant, or nullptr when nothing matches.
      */
     const DefenderVariant *variant(int level, int variantId) const;
+
+    /**
+     * @brief Serialises the three pools to a JSON object.
+     * @return A JSON object accepted by loadFrom().
+     */
+    QJsonObject toJson() const;
+
+    /**
+     * @brief Replaces the pools from a toJson() object.
+     * @param[in] json The pools JSON; missing data yields empty pools.
+     */
+    void loadFrom(const QJsonObject &json);
 
 public slots:
     /**

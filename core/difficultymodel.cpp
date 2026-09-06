@@ -5,6 +5,11 @@
 
 #include "difficultymodel.h"
 
+#include <algorithm>
+
+#include <QJsonArray>
+#include <QJsonValue>
+
 DifficultyModel::DifficultyModel(QObject *parent)
     : QObject(parent)
     , m_nextVariantId(1)
@@ -108,4 +113,54 @@ void DifficultyModel::clear()
     if (any) {
         emit changed();
     }
+}
+
+QJsonObject DifficultyModel::toJson() const
+{
+    QJsonObject root;
+    QJsonArray pools;
+    for (int level = 0; level < kLevelCount; ++level) {
+        QJsonArray levelArray;
+        for (const DefenderVariant &v : m_pools[level]) {
+            QJsonArray defenders;
+            for (const Defender &d : v.defenders) {
+                defenders.append(QJsonObject{ { QStringLiteral("count"), d.count },
+                                              { QStringLiteral("unit"), d.unit } });
+            }
+            levelArray.append(QJsonObject{ { QStringLiteral("id"), v.id },
+                                           { QStringLiteral("defenders"), defenders } });
+        }
+        pools.append(levelArray);
+    }
+    root[QStringLiteral("pools")] = pools;
+    root[QStringLiteral("nextVariantId")] = m_nextVariantId;
+    return root;
+}
+
+void DifficultyModel::loadFrom(const QJsonObject &json)
+{
+    const QJsonArray pools = json.value(QStringLiteral("pools")).toArray();
+    int maxId = 0;
+    for (int level = 0; level < kLevelCount; ++level) {
+        m_pools[level].clear();
+        if (level >= pools.size()) {
+            continue;
+        }
+        for (const QJsonValue &v : pools.at(level).toArray()) {
+            const QJsonObject o = v.toObject();
+            DefenderVariant variant;
+            variant.id = o.value(QStringLiteral("id")).toInt();
+            for (const QJsonValue &dv : o.value(QStringLiteral("defenders")).toArray()) {
+                const QJsonObject dobj = dv.toObject();
+                variant.defenders.append(
+                    { dobj.value(QStringLiteral("count")).toInt(1),
+                      dobj.value(QStringLiteral("unit")).toString(QStringLiteral("Default")) });
+            }
+            maxId = std::max(maxId, variant.id);
+            m_pools[level].append(variant);
+        }
+    }
+    m_nextVariantId = json.value(QStringLiteral("nextVariantId")).toInt(maxId + 1);
+
+    emit changed();
 }

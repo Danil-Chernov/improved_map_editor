@@ -184,6 +184,15 @@ private slots:
     /** @brief Deletes the patch selected in the group's patch list. */
     void on_btnRemoveResourcePatch_clicked();
 
+    /** @brief Resets the project to an empty state. */
+    void on_actionNewProject_triggered();
+
+    /** @brief Loads a project from a chosen `.pmproj` file. */
+    void on_actionOpenProject_triggered();
+
+    /** @brief Saves the project to a chosen `.pmproj` file. */
+    void on_actionSaveProject_triggered();
+
     /** @brief Reads map_xs from a chosen `.map` and applies it as the grid size. */
     void on_actionOpenMap_triggered();
 
@@ -239,6 +248,12 @@ private slots:
     void on_btnCancelMove_clicked();
 
 private:
+    /**
+     * @brief Pushes project state that widgets do not observe (grid size,
+     *        symmetry controls) back into the UI after a load.
+     */
+    void syncFromProject();
+
     /**
      * @brief Removes every widget currently in the inspector layout.
      */

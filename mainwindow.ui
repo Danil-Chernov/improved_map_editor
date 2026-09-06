@@ -1517,6 +1517,10 @@
     <property name="title">
      <string>Файл</string>
     </property>
+    <addaction name="actionNewProject"/>
+    <addaction name="actionOpenProject"/>
+    <addaction name="actionSaveProject"/>
+    <addaction name="separator"/>
     <addaction name="actionOpenMap"/>
     <addaction name="actionSaveMap"/>
     <addaction name="actionExportXml"/>
@@ -1526,6 +1530,21 @@
    <addaction name="menuFile"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
+  <action name="actionNewProject">
+   <property name="text">
+    <string>Новый проект</string>
+   </property>
+  </action>
+  <action name="actionOpenProject">
+   <property name="text">
+    <string>Открыть проект...</string>
+   </property>
+  </action>
+  <action name="actionSaveProject">
+   <property name="text">
+    <string>Сохранить проект...</string>
+   </property>
+  </action>
   <action name="actionOpenMap">
    <property name="text">
     <string>Открыть карту...</string>
