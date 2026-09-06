@@ -23,6 +23,7 @@
 #include "core/city.h"
 #include "core/mapgeometry.h"
 #include "core/mapproject.h"
+#include "core/resourcepatch.h"
 #include "core/resourceslot.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
@@ -298,6 +299,20 @@ int MapCanvas::resourceSlotIdAt(const QPoint &cell) const
     return 0;
 }
 
+int MapCanvas::resourcePatchIdAt(const QPoint &cell) const
+{
+    if (!m_project) {
+        return 0;
+    }
+
+    for (const ResourcePatch &p : m_project->resourcePatches()) {
+        if (p.cell == cell) {
+            return p.id;
+        }
+    }
+    return 0;
+}
+
 void MapCanvas::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::MiddleButton) {
@@ -353,6 +368,12 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
         const int resourceSlotId = resourceSlotIdAt(cell);
         if (resourceSlotId != 0) {
             m_project->removeResourceSlot(resourceSlotId);
+            return;
+        }
+
+        const int resourcePatchId = resourcePatchIdAt(cell);
+        if (resourcePatchId != 0) {
+            m_project->removeResourcePatch(resourcePatchId);
         }
         return;
     }
@@ -406,6 +427,10 @@ void MapCanvas::mousePressEvent(QMouseEvent *event)
 
     case Mode::ResourceSlot:
         m_project->addResourceSlot(cell);
+        break;
+
+    case Mode::ResourcePatch:
+        m_project->addResourcePatch(cell);
         break;
     }
 }
@@ -677,6 +702,23 @@ void MapCanvas::rebuildScene()
 
             m_scene->addPolygon(diamond, resSlotPen, resSlotBrush);
         }
+    }
+
+    QPen patchPen(QColor(70, 45, 0));
+    patchPen.setCosmetic(true);
+    patchPen.setWidthF(1.5);
+    const QBrush patchBrush(QColor(245, 175, 20));
+    const qreal patchRadius = m_cellPixels * 0.42;
+
+    for (const ResourcePatch &p : m_project->resourcePatches()) {
+        const qreal cx = p.cell.x() * m_cellPixels;
+        const qreal cy = p.cell.y() * m_cellPixels;
+
+        QPolygonF diamond;
+        diamond << QPointF(cx, cy - patchRadius) << QPointF(cx + patchRadius, cy)
+                << QPointF(cx, cy + patchRadius) << QPointF(cx - patchRadius, cy);
+
+        m_scene->addPolygon(diamond, patchPen, patchBrush);
     }
 }
 

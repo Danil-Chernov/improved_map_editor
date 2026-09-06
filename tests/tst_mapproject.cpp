@@ -62,6 +62,9 @@ private slots:
 
     /** @brief New buildings join the current mixed group; rename/remove cascade. */
     void mixedGroupsLifecycle();
+
+    /** @brief Patches take the current group and size; group ops cascade. */
+    void resourcePatchesLifecycle();
 };
 
 void TestMapProject::addBuildingStandalone()
@@ -313,6 +316,32 @@ void TestMapProject::mixedGroupsLifecycle()
     QCOMPARE(project.mixedGroups().size(), 1);
     QVERIFY(!project.removeMixedGroup(first));                      // last one stays
     QCOMPARE(project.buildings().size(), 2);
+}
+
+void TestMapProject::resourcePatchesLifecycle()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    project.setCurrentResourceSize(7);
+    const int p1 = project.addResourcePatch(QPoint(5, 5)).first();
+    QCOMPARE(project.resourcePatch(p1)->size, 7);
+    QCOMPARE(project.resourcePatch(p1)->gatherers, 7);
+    QCOMPARE(project.resourcePatch(p1)->group, project.currentResourceGroup());
+
+    project.setCurrentResourceSize(99);   // clamped
+    QCOMPARE(project.currentResourceSize(), ResourcePatch::kMaxSize);
+
+    QVERIFY(project.createResourceGroup(QStringLiteral("Gold")));
+    const int p2 = project.addResourcePatch(QPoint(6, 6)).first();
+    QCOMPARE(project.resourcePatch(p2)->group, QStringLiteral("Gold"));
+
+    QVERIFY(project.renameResourceGroup(QStringLiteral("Gold"), QStringLiteral("Ore")));
+    QCOMPARE(project.resourcePatch(p2)->group, QStringLiteral("Ore"));
+
+    QVERIFY(project.removeResourceGroup(QStringLiteral("Ore")));
+    QCOMPARE(project.resourcePatches().size(), 1);   // p2 gone with its group
+    QVERIFY(!project.removeResourceGroup(project.currentResourceGroup()));
 }
 
 QTEST_MAIN(TestMapProject)

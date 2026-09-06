@@ -13,6 +13,7 @@
 #include "building.h"
 #include "buildingslot.h"
 #include "city.h"
+#include "resourcepatch.h"
 #include "resourceslot.h"
 #include "startpoint.h"
 #include "symmetrymodel.h"
@@ -156,6 +157,37 @@ public:
      * @return A name present in mixedGroups().
      */
     const QString &currentMixedGroup() const;
+
+    /**
+     * @brief All hand-placed resource patches, in creation order.
+     * @return Reference to the internal list.
+     */
+    const QVector<ResourcePatch> &resourcePatches() const;
+
+    /**
+     * @brief Finds a resource patch by id.
+     * @param[in] id Identifier returned by addResourcePatch().
+     * @return Pointer to the patch, or nullptr when no id matches.
+     */
+    const ResourcePatch *resourcePatch(int id) const;
+
+    /**
+     * @brief The ordered resource-group names; always has at least one entry.
+     * @return Reference to the current list.
+     */
+    const QStringList &resourceGroups() const;
+
+    /**
+     * @brief The group that newly placed patches join.
+     * @return A name present in resourceGroups().
+     */
+    const QString &currentResourceGroup() const;
+
+    /**
+     * @brief The deposit size applied to newly placed patches.
+     * @return A value in [ResourcePatch::kMinSize, ResourcePatch::kMaxSize].
+     */
+    int currentResourceSize() const;
 
 public slots:
     /**
@@ -387,6 +419,56 @@ public slots:
      */
     bool setBuildingMixedGroup(int buildingId, const QString &groupName);
 
+    /**
+     * @brief Chooses the resource group that later patches join.
+     * @param[in] name Group name; ignored if not in resourceGroups().
+     */
+    void setCurrentResourceGroup(const QString &name);
+
+    /**
+     * @brief Sets the deposit size for newly placed patches (gatherers track it).
+     * @param[in] size Requested size; clamped to the supported range.
+     */
+    void setCurrentResourceSize(int size);
+
+    /**
+     * @brief Places a resource patch from a click, applying the active symmetry.
+     * @param[in] cell Grid cell the user clicked.
+     * @return Ids of every patch created (one per symmetric copy), or an empty
+     *         list when @p cell is off-grid. Each patch takes the current group
+     *         and size.
+     */
+    QVector<int> addResourcePatch(const QPoint &cell);
+
+    /**
+     * @brief Removes a resource patch.
+     * @param[in] id Identifier of the patch to remove.
+     * @return true if a patch was removed.
+     */
+    bool removeResourcePatch(int id);
+
+    /**
+     * @brief Appends a new empty resource group.
+     * @param[in] name Group name; must be non-empty and not already present.
+     * @return true if the group was added.
+     */
+    bool createResourceGroup(const QString &name);
+
+    /**
+     * @brief Renames a resource group, updating every patch that referenced it.
+     * @param[in] oldName Existing group name.
+     * @param[in] newName New name; non-empty and not used by another group.
+     * @return true if the rename was applied.
+     */
+    bool renameResourceGroup(const QString &oldName, const QString &newName);
+
+    /**
+     * @brief Removes a resource group and every patch assigned to it.
+     * @param[in] name Group to remove.
+     * @return true if removed; false when @p name is unknown or is the last one.
+     */
+    bool removeResourceGroup(const QString &name);
+
 signals:
     /**
      * @brief Emitted after mapSize() changes.
@@ -447,6 +529,11 @@ private:
     QVector<int> m_unusedStartVariants;
     QStringList m_mixedGroups;
     QString m_currentMixedGroup;
+    QVector<ResourcePatch> m_resourcePatches;
+    int m_nextResourcePatchId;
+    QStringList m_resourceGroups;
+    QString m_currentResourceGroup;
+    int m_currentResourceSize;
 };
 
 #endif // MAPPROJECT_H

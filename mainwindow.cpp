@@ -25,6 +25,7 @@
 #include "core/defendercatalog.h"
 #include "core/difficultymodel.h"
 #include "core/mapproject.h"
+#include "core/resourcepatch.h"
 #include "core/resourceslot.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
@@ -171,6 +172,12 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_project, &MapProject::changed, this, &MainWindow::refreshMixedGroups);
     refreshMixedGroups();
 
+    for (int sz = ResourcePatch::kMinSize; sz <= ResourcePatch::kMaxSize; ++sz) {
+        ui->cmbPlainResSize->addItem(QString::number(sz), sz);
+    }
+    connect(m_project, &MapProject::changed, this, &MainWindow::refreshResourceGroups);
+    refreshResourceGroups();
+
     onSymmetryControlsChanged();
     onCanvasSelectionChanged(0);
 }
@@ -208,6 +215,11 @@ void MainWindow::on_btnModeStartPoint_clicked()
 void MainWindow::on_btnModeCity_clicked()
 {
     ui->mapView->setMode(MapCanvas::Mode::City);
+}
+
+void MainWindow::on_btnModeResourcePatch_clicked()
+{
+    ui->mapView->setMode(MapCanvas::Mode::ResourcePatch);
 }
 
 void MainWindow::on_btnModeBuildingSlot_clicked()
@@ -1046,6 +1058,108 @@ void MainWindow::on_btnMoveToGroup_clicked()
     const QString target = ui->cmbMoveTargetGroup->currentText();
     if (item != nullptr && !target.isEmpty()) {
         m_project->setBuildingMixedGroup(item->data(Qt::UserRole).toInt(), target);
+    }
+}
+
+void MainWindow::refreshResourceGroups()
+{
+    const QStringList &groups = m_project->resourceGroups();
+    const QString current = m_project->currentResourceGroup();
+
+    ui->listResourceGroups->blockSignals(true);
+    ui->listResourceGroups->clear();
+    ui->listResourceGroups->addItems(groups);
+    const int currentRow = groups.indexOf(current);
+    ui->listResourceGroups->setCurrentRow(currentRow >= 0 ? currentRow : 0);
+    ui->listResourceGroups->blockSignals(false);
+
+    ui->cmbPlainResSize->blockSignals(true);
+    const int sizeIndex = ui->cmbPlainResSize->findData(m_project->currentResourceSize());
+    if (sizeIndex >= 0) {
+        ui->cmbPlainResSize->setCurrentIndex(sizeIndex);
+    }
+    ui->cmbPlainResSize->blockSignals(false);
+    ui->lblPlainResGatherers->setText(tr("Сборщиков: %1").arg(m_project->currentResourceSize()));
+
+    ui->listResourcePatches->clear();
+    int count = 0;
+    for (const ResourcePatch &p : m_project->resourcePatches()) {
+        if (p.group != current) {
+            continue;
+        }
+        ++count;
+        QListWidgetItem *item = new QListWidgetItem(
+            tr("#%1 · (%2, %3) · разм. %4").arg(p.id).arg(p.cell.x()).arg(p.cell.y()).arg(p.size),
+            ui->listResourcePatches);
+        item->setData(Qt::UserRole, p.id);
+    }
+
+    ui->lblResourceGroupInfo->setText(tr("Группа «%1» · залежей: %2").arg(current).arg(count));
+}
+
+void MainWindow::on_cmbPlainResSize_currentIndexChanged(int row)
+{
+    Q_UNUSED(row);
+    m_project->setCurrentResourceSize(ui->cmbPlainResSize->currentData().toInt());
+}
+
+void MainWindow::on_listResourceGroups_currentRowChanged(int row)
+{
+    const QStringList &groups = m_project->resourceGroups();
+    if (row >= 0 && row < groups.size()) {
+        m_project->setCurrentResourceGroup(groups.at(row));
+    }
+}
+
+void MainWindow::on_btnCreateResourceGroup_clicked()
+{
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Новая группа ресурсов"), tr("Имя группы:"),
+                                               QLineEdit::Normal, tr("Resource_Group"), &ok);
+    if (ok && !name.trimmed().isEmpty() && !m_project->createResourceGroup(name)) {
+        QMessageBox::warning(this, tr("Группы ресурсов"),
+                             tr("Группа «%1» уже существует.").arg(name.trimmed()));
+    }
+}
+
+void MainWindow::on_btnRenameResourceGroup_clicked()
+{
+    const QListWidgetItem *current = ui->listResourceGroups->currentItem();
+    if (current == nullptr) {
+        return;
+    }
+
+    const QString oldName = current->text();
+    bool ok = false;
+    const QString newName = QInputDialog::getText(this, tr("Переименовать группу"), tr("Новое имя:"),
+                                                  QLineEdit::Normal, oldName, &ok);
+    if (ok && !newName.trimmed().isEmpty() && newName != oldName
+        && !m_project->renameResourceGroup(oldName, newName)) {
+        QMessageBox::warning(this, tr("Группы ресурсов"),
+                             tr("Имя «%1» уже занято.").arg(newName.trimmed()));
+    }
+}
+
+void MainWindow::on_btnDeleteResourceGroup_clicked()
+{
+    const QListWidgetItem *current = ui->listResourceGroups->currentItem();
+    if (current == nullptr) {
+        return;
+    }
+
+    const QString name = current->text();
+    const auto answer = QMessageBox::question(
+        this, tr("Удаление группы"), tr("Удалить группу «%1» и все её залежи?").arg(name));
+    if (answer == QMessageBox::Yes && !m_project->removeResourceGroup(name)) {
+        QMessageBox::warning(this, tr("Группы ресурсов"), tr("Нельзя удалить последнюю группу."));
+    }
+}
+
+void MainWindow::on_btnRemoveResourcePatch_clicked()
+{
+    const QListWidgetItem *item = ui->listResourcePatches->currentItem();
+    if (item != nullptr) {
+        m_project->removeResourcePatch(item->data(Qt::UserRole).toInt());
     }
 }
 

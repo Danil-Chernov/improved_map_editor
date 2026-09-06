@@ -59,6 +59,9 @@ private slots:
     /** @brief Switches the canvas to City mode. */
     void on_btnModeCity_clicked();
 
+    /** @brief Switches the canvas to ResourcePatch mode. */
+    void on_btnModeResourcePatch_clicked();
+
     /** @brief Switches the canvas to BuildingSlot mode. */
     void on_btnModeBuildingSlot_clicked();
 
@@ -159,6 +162,28 @@ private slots:
     /** @brief Reassigns the selected building to the target group combo. */
     void on_btnMoveToGroup_clicked();
 
+    /**
+     * @brief Applies the chosen deposit size to new patches and updates the
+     *        gatherers label.
+     * @param[in] row Selected combo row.
+     */
+    void on_cmbPlainResSize_currentIndexChanged(int row);
+
+    /** @brief Selects the resource group new patches join. */
+    void on_listResourceGroups_currentRowChanged(int row);
+
+    /** @brief Prompts for a name and creates a resource group. */
+    void on_btnCreateResourceGroup_clicked();
+
+    /** @brief Prompts for a new name and renames the selected resource group. */
+    void on_btnRenameResourceGroup_clicked();
+
+    /** @brief Confirms, then deletes the selected resource group and its patches. */
+    void on_btnDeleteResourceGroup_clicked();
+
+    /** @brief Deletes the patch selected in the group's patch list. */
+    void on_btnRemoveResourcePatch_clicked();
+
     /** @brief Opens the guard-variant picker for the selected building slot. */
     void on_btnAssignSlotGuards_clicked();
 
@@ -255,6 +280,12 @@ private:
      *        from the project.
      */
     void refreshMixedGroups();
+
+    /**
+     * @brief Rebuilds the resource-group list, patch list, size combo and info
+     *        labels from the project.
+     */
+    void refreshResourceGroups();
 
     /**
      * @brief Rebuilds listBuildingSlots and the count label from the project.

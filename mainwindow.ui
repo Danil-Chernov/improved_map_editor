@@ -181,17 +181,17 @@
             </widget>
            </item>
            <item row="1" column="3">
-            <spacer name="modeButtonsGridSpacer">
-             <property name="orientation">
-              <enum>Qt::Orientation::Horizontal</enum>
+            <widget class="QToolButton" name="btnModeResourcePatch">
+             <property name="text">
+              <string>Залежь</string>
              </property>
-             <property name="sizeHint" stdset="0">
-              <size>
-               <width>40</width>
-               <height>20</height>
-              </size>
+             <property name="checkable">
+              <bool>true</bool>
              </property>
-            </spacer>
+             <attribute name="buttonGroup">
+              <string notr="true">modeButtonGroup</string>
+             </attribute>
+            </widget>
            </item>
           </layout>
          </item>
@@ -1394,6 +1394,84 @@
               <attribute name="title">
                <string>Ресурсы</string>
               </attribute>
+              <layout class="QVBoxLayout" name="plainResourcesLayout">
+               <item>
+                <widget class="QLabel" name="labelPlainResHint">
+                 <property name="text">
+                  <string>Режим «Залежь»: новые залежи получают выбранные группу и размер.</string>
+                 </property>
+                 <property name="wordWrap">
+                  <bool>true</bool>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <layout class="QHBoxLayout" name="plainResSizeRow">
+                 <item>
+                  <widget class="QLabel" name="labelPlainResSize">
+                   <property name="text">
+                    <string>Размер залежи:</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QComboBox" name="cmbPlainResSize"/>
+                 </item>
+                 <item>
+                  <widget class="QLabel" name="lblPlainResGatherers">
+                   <property name="text">
+                    <string>Сборщиков: 4</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <widget class="QListWidget" name="listResourceGroups"/>
+               </item>
+               <item>
+                <layout class="QHBoxLayout" name="resGroupButtonsRow">
+                 <item>
+                  <widget class="QPushButton" name="btnCreateResourceGroup">
+                   <property name="text">
+                    <string>Создать</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnRenameResourceGroup">
+                   <property name="text">
+                    <string>Переименовать</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnDeleteResourceGroup">
+                   <property name="text">
+                    <string>Удалить</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblResourceGroupInfo">
+                 <property name="text">
+                  <string>Залежей в группе: 0</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QListWidget" name="listResourcePatches"/>
+               </item>
+               <item>
+                <widget class="QPushButton" name="btnRemoveResourcePatch">
+                 <property name="text">
+                  <string>Удалить залежь</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
              </widget>
             </widget>
            </item>

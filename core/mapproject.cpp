@@ -23,6 +23,10 @@ MapProject::MapProject(QObject *parent)
     , m_unusedStartVariants(DifficultyModel::kLevelCount, 0)
     , m_mixedGroups{ QStringLiteral("Mix_group_unique_name") }
     , m_currentMixedGroup(QStringLiteral("Mix_group_unique_name"))
+    , m_nextResourcePatchId(1)
+    , m_resourceGroups{ QStringLiteral("Resource") }
+    , m_currentResourceGroup(QStringLiteral("Resource"))
+    , m_currentResourceSize(4)
 {
 }
 
@@ -180,6 +184,12 @@ void MapProject::setMapSize(int size)
         }
         if (cells.isEmpty()) {
             m_resourceSlots.removeAt(i);
+        }
+    }
+
+    for (int i = m_resourcePatches.size() - 1; i >= 0; --i) {
+        if (!MapGeometry::insideGrid(m_resourcePatches.at(i).cell, m_mapSize)) {
+            m_resourcePatches.removeAt(i);
         }
     }
 
@@ -742,6 +752,151 @@ bool MapProject::setBuildingMixedGroup(int buildingId, const QString &groupName)
         }
     }
     return false;
+}
+
+const QVector<ResourcePatch> &MapProject::resourcePatches() const
+{
+    return m_resourcePatches;
+}
+
+const ResourcePatch *MapProject::resourcePatch(int id) const
+{
+    for (const ResourcePatch &p : m_resourcePatches) {
+        if (p.id == id) {
+            return &p;
+        }
+    }
+    return nullptr;
+}
+
+const QStringList &MapProject::resourceGroups() const
+{
+    return m_resourceGroups;
+}
+
+const QString &MapProject::currentResourceGroup() const
+{
+    return m_currentResourceGroup;
+}
+
+int MapProject::currentResourceSize() const
+{
+    return m_currentResourceSize;
+}
+
+void MapProject::setCurrentResourceGroup(const QString &name)
+{
+    if (name != m_currentResourceGroup && m_resourceGroups.contains(name)) {
+        m_currentResourceGroup = name;
+        emit changed();
+    }
+}
+
+void MapProject::setCurrentResourceSize(int size)
+{
+    const int clamped = std::max(ResourcePatch::kMinSize, std::min(ResourcePatch::kMaxSize, size));
+    if (clamped != m_currentResourceSize) {
+        m_currentResourceSize = clamped;
+        emit changed();
+    }
+}
+
+QVector<int> MapProject::addResourcePatch(const QPoint &cell)
+{
+    if (!MapGeometry::insideGrid(cell, m_mapSize)) {
+        return {};
+    }
+
+    const QVector<QPoint> cells = m_symmetry.expand(cell, m_mapSize);
+    if (cells.isEmpty()) {
+        return {};
+    }
+
+    QVector<int> ids;
+    for (const QPoint &pt : cells) {
+        ResourcePatch patch;
+        patch.id = m_nextResourcePatchId++;
+        patch.cell = pt;
+        patch.size = m_currentResourceSize;
+        patch.gatherers = m_currentResourceSize;
+        patch.group = m_currentResourceGroup;
+        m_resourcePatches.append(patch);
+        ids.append(patch.id);
+    }
+
+    emit changed();
+    return ids;
+}
+
+bool MapProject::removeResourcePatch(int id)
+{
+    for (int i = 0; i < m_resourcePatches.size(); ++i) {
+        if (m_resourcePatches.at(i).id == id) {
+            m_resourcePatches.removeAt(i);
+            emit changed();
+            return true;
+        }
+    }
+    return false;
+}
+
+bool MapProject::createResourceGroup(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty() || m_resourceGroups.contains(trimmed)) {
+        return false;
+    }
+
+    m_resourceGroups.append(trimmed);
+    m_currentResourceGroup = trimmed;
+    emit changed();
+    return true;
+}
+
+bool MapProject::renameResourceGroup(const QString &oldName, const QString &newName)
+{
+    const QString trimmed = newName.trimmed();
+    const int index = m_resourceGroups.indexOf(oldName);
+    if (index < 0 || trimmed.isEmpty()) {
+        return false;
+    }
+    if (trimmed != oldName && m_resourceGroups.contains(trimmed)) {
+        return false;
+    }
+
+    m_resourceGroups[index] = trimmed;
+    for (ResourcePatch &p : m_resourcePatches) {
+        if (p.group == oldName) {
+            p.group = trimmed;
+        }
+    }
+    if (m_currentResourceGroup == oldName) {
+        m_currentResourceGroup = trimmed;
+    }
+
+    emit changed();
+    return true;
+}
+
+bool MapProject::removeResourceGroup(const QString &name)
+{
+    if (m_resourceGroups.size() <= 1 || !m_resourceGroups.contains(name)) {
+        return false;
+    }
+
+    for (int i = m_resourcePatches.size() - 1; i >= 0; --i) {
+        if (m_resourcePatches.at(i).group == name) {
+            m_resourcePatches.removeAt(i);
+        }
+    }
+
+    m_resourceGroups.removeAll(name);
+    if (m_currentResourceGroup == name) {
+        m_currentResourceGroup = m_resourceGroups.first();
+    }
+
+    emit changed();
+    return true;
 }
 
 bool MapProject::setUnusedStartVariant(int level, int variantId)
