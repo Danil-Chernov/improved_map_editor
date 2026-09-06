@@ -7,6 +7,7 @@
 #include "ui_mainwindow.h"
 
 #include <QAbstractButton>
+#include <QComboBox>
 #include <QLabel>
 #include <QLayoutItem>
 #include <QListWidget>
@@ -128,6 +129,16 @@ MainWindow::MainWindow(QWidget *parent)
     }
     connect(m_project, &MapProject::changed, this, &MainWindow::refreshResourceSlotsList);
     refreshResourceSlotsList();
+
+    const QList<QComboBox *> unusedCombos = {
+        ui->cmbUnusedEasy, ui->cmbUnusedMedium, ui->cmbUnusedHard,
+    };
+    for (QComboBox *combo : unusedCombos) {
+        connect(combo, &QComboBox::currentIndexChanged, this, &MainWindow::onUnusedStartsChanged);
+    }
+    connect(m_project->difficulty(), &DifficultyModel::changed, this,
+            &MainWindow::refreshUnusedStartCombos);
+    refreshUnusedStartCombos();
 
     onSymmetryControlsChanged();
     onCanvasSelectionChanged(0);
@@ -814,4 +825,65 @@ void MainWindow::on_listResourceSizes_itemSelectionChanged()
         sizes << item->text().toInt();
     }
     m_project->setResourceSlotSizes(m_selectedResourceSlotId, sizes);
+}
+
+void MainWindow::refreshUnusedStartCombos()
+{
+    QComboBox *const combos[] = { ui->cmbUnusedEasy, ui->cmbUnusedMedium, ui->cmbUnusedHard };
+
+    for (int level = 0; level < DifficultyModel::kLevelCount; ++level) {
+        QComboBox *combo = combos[level];
+        const int keep = m_project->unusedStartVariant(level);
+
+        combo->blockSignals(true);
+        combo->clear();
+        combo->addItem(tr("(не выбрано)"), 0);
+
+        const QVector<DefenderVariant> &variants = m_project->difficulty()->variants(level);
+        for (int i = 0; i < variants.size(); ++i) {
+            QStringList parts;
+            for (const Defender &d : variants.at(i).defenders) {
+                parts << tr("%1 x %2").arg(d.count).arg(d.unit);
+            }
+            combo->addItem(parts.isEmpty()
+                               ? tr("%1: (пусто)").arg(i + 1)
+                               : tr("%1: %2").arg(i + 1).arg(parts.join(QStringLiteral(", "))),
+                           variants.at(i).id);
+        }
+
+        const int index = combo->findData(keep);
+        combo->setCurrentIndex(index >= 0 ? index : 0);
+        combo->blockSignals(false);
+
+        if (index < 0 && keep != 0) {
+            m_project->setUnusedStartVariant(level, 0);
+        }
+    }
+
+    updateUnusedStatusLabel();
+}
+
+void MainWindow::onUnusedStartsChanged()
+{
+    QComboBox *const combos[] = { ui->cmbUnusedEasy, ui->cmbUnusedMedium, ui->cmbUnusedHard };
+    for (int level = 0; level < DifficultyModel::kLevelCount; ++level) {
+        m_project->setUnusedStartVariant(level, combos[level]->currentData().toInt());
+    }
+    updateUnusedStatusLabel();
+}
+
+void MainWindow::updateUnusedStatusLabel()
+{
+    QComboBox *const combos[] = { ui->cmbUnusedEasy, ui->cmbUnusedMedium, ui->cmbUnusedHard };
+
+    QStringList parts;
+    for (int level = 0; level < DifficultyModel::kLevelCount; ++level) {
+        if (combos[level]->currentData().toInt() != 0) {
+            parts << tr("%1 — %2").arg(DifficultyModel::levelName(level)).arg(combos[level]->currentText());
+        }
+    }
+
+    ui->lblUnusedStatus->setText(parts.isEmpty()
+                                     ? tr("Охрана не назначена")
+                                     : tr("Назначено: %1").arg(parts.join(QStringLiteral("; "))));
 }

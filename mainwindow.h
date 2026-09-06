@@ -126,6 +126,12 @@ private slots:
     /** @brief Removes the selected cities. */
     void on_btnDeleteCity_clicked();
 
+    /**
+     * @brief Writes the unused-start combo choices to the project and refreshes
+     *        the status label.
+     */
+    void onUnusedStartsChanged();
+
     /** @brief Opens the guard-variant picker for the selected building slot. */
     void on_btnAssignSlotGuards_clicked();
 
@@ -199,6 +205,17 @@ private:
      * @brief Rebuilds listCities and the count label from the project.
      */
     void refreshCitiesList();
+
+    /**
+     * @brief Repopulates the three unused-start combos from the variant pools,
+     *        restoring the stored per-level choice.
+     */
+    void refreshUnusedStartCombos();
+
+    /**
+     * @brief Sets lblUnusedStatus from the current combo choices.
+     */
+    void updateUnusedStatusLabel();
 
     /**
      * @brief Rebuilds listBuildingSlots and the count label from the project.

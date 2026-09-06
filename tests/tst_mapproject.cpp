@@ -56,6 +56,9 @@ private slots:
 
     /** @brief Resource slot sizes are filtered, sorted and de-duplicated. */
     void resourceSlotSizesCleaned();
+
+    /** @brief Unused-start guard variant is stored per level, 0 = none. */
+    void unusedStartVariantPerLevel();
 };
 
 void TestMapProject::addBuildingStandalone()
@@ -256,6 +259,24 @@ void TestMapProject::resourceSlotSizesCleaned()
 
     const QVector<int> got = project.resourceSlot(id)->sizes;
     QCOMPARE(got, QVector<int>({ 3, 5, 12 }));
+}
+
+void TestMapProject::unusedStartVariantPerLevel()
+{
+    MapProject project;
+
+    QCOMPARE(project.unusedStartVariant(0), 0);
+    QCOMPARE(project.unusedStartVariant(1), 0);
+
+    QVERIFY(project.setUnusedStartVariant(1, 42));
+    QCOMPARE(project.unusedStartVariant(1), 42);
+    QCOMPARE(project.unusedStartVariant(0), 0);
+
+    QVERIFY(project.setUnusedStartVariant(1, 0));
+    QCOMPARE(project.unusedStartVariant(1), 0);
+
+    QVERIFY(!project.setUnusedStartVariant(5, 1));
+    QCOMPARE(project.unusedStartVariant(5), 0);
 }
 
 QTEST_MAIN(TestMapProject)

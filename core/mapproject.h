@@ -138,6 +138,13 @@ public:
      */
     const ResourceSlot *resourceSlot(int id) const;
 
+    /**
+     * @brief Guard variant assigned to unused start positions for a level.
+     * @param[in] level Difficulty level index, 0-2.
+     * @return The DifficultyModel variant id, or 0 when none / out of range.
+     */
+    int unusedStartVariant(int level) const;
+
 public slots:
     /**
      * @brief Resizes the grid, discarding buildings that fall outside it.
@@ -320,6 +327,14 @@ public slots:
      */
     bool setResourceSlotSizes(int slotId, const QVector<int> &sizes);
 
+    /**
+     * @brief Assigns the guard variant for unused starts at one level.
+     * @param[in] level Difficulty level index, 0-2.
+     * @param[in] variantId DifficultyModel variant id, or 0 to clear.
+     * @return true if @p level is in range.
+     */
+    bool setUnusedStartVariant(int level, int variantId);
+
 signals:
     /**
      * @brief Emitted after mapSize() changes.
@@ -377,6 +392,7 @@ private:
     QStringList m_customBuildingTypes;
     QVector<ResourceSlot> m_resourceSlots;
     int m_nextResourceSlotId;
+    QVector<int> m_unusedStartVariants;
 };
 
 #endif // MAPPROJECT_H

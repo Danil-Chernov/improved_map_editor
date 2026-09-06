@@ -20,6 +20,7 @@ MapProject::MapProject(QObject *parent)
     , m_nextCityId(1)
     , m_nextBuildingSlotId(1)
     , m_nextResourceSlotId(1)
+    , m_unusedStartVariants(DifficultyModel::kLevelCount, 0)
 {
 }
 
@@ -639,6 +640,24 @@ bool MapProject::removeResourceSlot(int id)
         }
     }
     return false;
+}
+
+int MapProject::unusedStartVariant(int level) const
+{
+    return (level >= 0 && level < m_unusedStartVariants.size()) ? m_unusedStartVariants.at(level) : 0;
+}
+
+bool MapProject::setUnusedStartVariant(int level, int variantId)
+{
+    if (level < 0 || level >= m_unusedStartVariants.size()) {
+        return false;
+    }
+
+    if (m_unusedStartVariants.at(level) != variantId) {
+        m_unusedStartVariants[level] = variantId;
+        emit changed();
+    }
+    return true;
 }
 
 bool MapProject::setResourceSlotSizes(int slotId, const QVector<int> &sizes)
