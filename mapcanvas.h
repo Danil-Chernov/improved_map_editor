@@ -176,9 +176,9 @@ protected:
 
 private:
     /**
-     * @brief Rebuilds every scene item (grid, centre axes, symmetry guides,
-     *        buildings, start points, cities, building/resource slots, resource
-     *        patches) from the current project state. Does not change the zoom.
+     * @brief Rebuilds every scene item (grid, playable circle, centre axes,
+     *        symmetry guides, buildings, start points, cities, building/resource
+     *        slots, resource patches) from the project. Does not change the zoom.
      */
     void rebuildScene();
 

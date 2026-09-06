@@ -570,6 +570,13 @@ void MapCanvas::rebuildScene()
     borderPen.setCosmetic(true);
     m_scene->addRect(0.0, 0.0, extent, extent, borderPen);
 
+    // Inscribed circle: the game's playable area (radius mapSize / 2).
+    QPen playablePen(QColor(60, 90, 200));
+    playablePen.setCosmetic(true);
+    playablePen.setStyle(Qt::DashDotLine);
+    playablePen.setWidthF(1.6);
+    m_scene->addEllipse(0.0, 0.0, extent, extent, playablePen, Qt::NoBrush);
+
     if (!m_project) {
         return;
     }
