@@ -5,10 +5,15 @@
 
 #include "placementrulegenerator.h"
 
+#include <QtGlobal>
+
 #include "buildingslot.h"
 #include "city.h"
 #include "difficultymodel.h"
+#include "mapgeometry.h"
 #include "mapproject.h"
+#include "resourceslot.h"
+#include "timoniumtemplate.h"
 
 namespace {
 
@@ -89,13 +94,30 @@ bool hasSlotGenerator(const MapProject &project)
 }
 
 /**
+ * @brief Whether any resource slot has at least one size chosen.
+ * @param[in] project Project to inspect.
+ * @return true when a resource-slot rule can be generated.
+ */
+bool hasResourceSlotGenerator(const MapProject &project)
+{
+    for (const ResourceSlot &slot : project.resourceSlots()) {
+        if (!slot.sizes.isEmpty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
  * @brief Whether any auto-generator feature is configured.
  * @param[in] project Project to inspect.
- * @return true when at least one city, slot rotation or unused-start exists.
+ * @return true when at least one city, slot rotation, resource slot or
+ *         unused-start exists.
  */
 bool hasAutoGenerator(const MapProject &project)
 {
-    if (!project.cities().isEmpty() || hasSlotGenerator(project)) {
+    if (!project.cities().isEmpty() || hasSlotGenerator(project)
+        || hasResourceSlotGenerator(project)) {
         return true;
     }
     for (int level = 0; level < DifficultyModel::kLevelCount; ++level) {
@@ -327,6 +349,58 @@ Output generate(const MapProject &project)
                     out.rules.append(rule);
                 }
             }
+        }
+    }
+
+    // Resource slots: ResSlot<n>_Size<s> timonium groups + a ResSlot<n>_Rule.
+    if (hasResourceSlotGenerator(project)) {
+        int slotOrdinal = 1;
+        for (const ResourceSlot &slot : project.resourceSlots()) {
+            if (slot.sizes.isEmpty()) {
+                ++slotOrdinal;
+                continue;
+            }
+
+            PlacementRule rule;
+            rule.name = QStringLiteral("ResSlot%1_Rule").arg(slotOrdinal);
+
+            for (int size : slot.sizes) {
+                const TimoniumTemplate *tmpl = TimoniumTemplates::forSize(size);
+                if (tmpl == nullptr) {
+                    continue;
+                }
+
+                const int halfWidthCells = qRound(tmpl->patchWidth / (2.0 * MapGeometry::kCoordScale));
+                const int halfHeightCells =
+                    qRound(tmpl->patchHeight / (2.0 * MapGeometry::kCoordScale));
+
+                const QString groupName = QStringLiteral("ResSlot%1_Size%2").arg(slotOrdinal).arg(size);
+                GeneratedResourceGroup group;
+                group.name = groupName;
+
+                for (const QPoint &cell : slot.cells) {
+                    const QPoint corner(cell.x() - halfWidthCells, cell.y() - halfHeightCells);
+                    if (!MapGeometry::insideGrid(corner, project.mapSize())) {
+                        continue;
+                    }
+                    ResourcePatch patch;
+                    patch.cell = corner;
+                    patch.size = size;
+                    patch.gatherers = size;
+                    patch.group = groupName;
+                    group.patches.append(patch);
+                }
+
+                if (!group.patches.isEmpty()) {
+                    out.resourceGroups.append(group);
+                    rule.mixedGroups.append({ groupName, QStringLiteral("1") });
+                }
+            }
+
+            if (!rule.mixedGroups.isEmpty()) {
+                out.rules.append(rule);
+            }
+            ++slotOrdinal;
         }
     }
 

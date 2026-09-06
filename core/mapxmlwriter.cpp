@@ -210,7 +210,32 @@ QString timoniumEntry(const ResourcePatch &patch)
 }
 
 /**
- * @brief `<CASTMEMBER>` blocks for the resource groups that hold patches.
+ * @brief One `<CASTMEMBER type="MixedGroup">` wrapping timonium entries.
+ * @param[in] groupName Mixed-group name.
+ * @param[in] patches Deposits to render.
+ * @return XML text, or empty when @p patches produces no entry.
+ */
+QString timoniumCastMember(const QString &groupName, const QVector<ResourcePatch> &patches)
+{
+    QString entries;
+    for (const ResourcePatch &patch : patches) {
+        entries += timoniumEntry(patch);
+    }
+    if (entries.isEmpty()) {
+        return QString();
+    }
+
+    QString out = QStringLiteral("      <CASTMEMBER type=\"MixedGroup\" name=\"%1\" cx=\"-1\" "
+                                 "cy=\"-1\" starting_location_index=\"-1\">\n")
+                      .arg(groupName);
+    out += entries;
+    out += QStringLiteral("        <CAST_LANDSCAPES/>\n");
+    out += QStringLiteral("      </CASTMEMBER>\n");
+    return out;
+}
+
+/**
+ * @brief `<CASTMEMBER>` blocks for the hand-placed resource groups.
  * @param[in] project Project to read.
  * @return XML text (empty when no patch exists).
  */
@@ -220,21 +245,13 @@ QString resourcePatchesBlock(const MapProject &project)
 
     QString out;
     for (const QString &groupName : project.resourceGroups()) {
-        QString entries;
+        QVector<ResourcePatch> inGroup;
         for (const ResourcePatch &patch : patches) {
             if (patch.group == groupName) {
-                entries += timoniumEntry(patch);
+                inGroup.append(patch);
             }
         }
-        if (entries.isEmpty()) {
-            continue;
-        }
-        out += QStringLiteral("      <CASTMEMBER type=\"MixedGroup\" name=\"%1\" cx=\"-1\" cy=\"-1\" "
-                              "starting_location_index=\"-1\">\n")
-                   .arg(groupName);
-        out += entries;
-        out += QStringLiteral("        <CAST_LANDSCAPES/>\n");
-        out += QStringLiteral("      </CASTMEMBER>\n");
+        out += timoniumCastMember(groupName, inGroup);
     }
     return out;
 }
@@ -333,6 +350,9 @@ QString mixedGroupsBlock(const MapProject &project)
     const PlacementRuleGenerator::Output generated = PlacementRuleGenerator::generate(project);
     for (const GeneratedGroup &group : generated.groups) {
         out += castMemberBlock(group.name, group.buildings, ordinal);
+    }
+    for (const GeneratedResourceGroup &group : generated.resourceGroups) {
+        out += timoniumCastMember(group.name, group.patches);
     }
 
     out += resourcePatchesBlock(project);

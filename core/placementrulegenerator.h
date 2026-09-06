@@ -17,9 +17,8 @@ class MapProject;
  *        per-city / per-unused-start groups and rules from a MapProject.
  *
  * Ports the MATLAB `generateCityRules`, `generateSlotRules` /
- * `addPermutationRules` and `generateUnusedStartGroups`. Resource-slot rule
- * generation (`generateResourceRules`) is not covered yet, since it needs the
- * timonium patch templates. When nothing in the auto-generator is configured
+ * `addPermutationRules`, `generateUnusedStartGroups` and
+ * `generateResourceRules`. When nothing in the auto-generator is configured
  * the result is empty.
  */
 namespace PlacementRuleGenerator {
@@ -29,8 +28,9 @@ namespace PlacementRuleGenerator {
  */
 struct Output
 {
-    QVector<PlacementRule> rules;    /**< Generated `<PLACEMENT_RULE>` entries. */
-    QVector<GeneratedGroup> groups;  /**< Generated mixed groups (incl. empty `Diff_*`). */
+    QVector<PlacementRule> rules;                    /**< Generated `<PLACEMENT_RULE>` entries. */
+    QVector<GeneratedGroup> groups;                  /**< Generated building groups (incl. `Diff_*`). */
+    QVector<GeneratedResourceGroup> resourceGroups;  /**< Generated timonium groups (resource slots). */
 };
 
 /**

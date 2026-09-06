@@ -30,6 +30,9 @@ private slots:
 
     /** @brief Two slots with two rotation types yield a permutation chain. */
     void slotsYieldPermutationChain();
+
+    /** @brief A sized resource slot yields per-size timonium groups and a rule. */
+    void resourceSlotYieldsSizedGroups();
 };
 
 void TestPlacementRuleGenerator::emptyWhenNothingConfigured()
@@ -145,6 +148,33 @@ void TestPlacementRuleGenerator::slotsYieldPermutationChain()
     // slot 2 cannot reuse Camp after slot 1 took it.
     QVERIFY(std::none_of(branch->mixedGroups.begin(), branch->mixedGroups.end(),
                          [](const RuleGroupRef &m) { return m.name.contains(QStringLiteral("_Camp_")); }));
+}
+
+void TestPlacementRuleGenerator::resourceSlotYieldsSizedGroups()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    const int slotId = project.addResourceSlot(QPoint(32, 32)).first();
+    QVERIFY(project.setResourceSlotSizes(slotId, { 4, 6 }));
+
+    const PlacementRuleGenerator::Output out = PlacementRuleGenerator::generate(project);
+
+    QVERIFY(std::any_of(out.resourceGroups.begin(), out.resourceGroups.end(),
+                        [](const GeneratedResourceGroup &g) {
+                            return g.name == QStringLiteral("ResSlot1_Size4") && !g.patches.isEmpty();
+                        }));
+    QVERIFY(std::any_of(out.resourceGroups.begin(), out.resourceGroups.end(),
+                        [](const GeneratedResourceGroup &g) {
+                            return g.name == QStringLiteral("ResSlot1_Size6");
+                        }));
+
+    const auto rule = std::find_if(out.rules.begin(), out.rules.end(), [](const PlacementRule &r) {
+        return r.name == QStringLiteral("ResSlot1_Rule");
+    });
+    QVERIFY(rule != out.rules.end());
+    QCOMPARE(rule->mixedGroups.size(), 2);
+    QVERIFY(rule->dependant.isEmpty());
 }
 
 QTEST_MAIN(TestPlacementRuleGenerator)

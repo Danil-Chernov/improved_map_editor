@@ -11,6 +11,7 @@
 #include <QVector>
 
 #include "building.h"
+#include "resourcepatch.h"
 
 /**
  * @brief A `<MIXED_GROUP>` reference inside a placement rule, with a multiplier.
@@ -44,6 +45,15 @@ struct GeneratedGroup
 {
     QString name;                  /**< Mixed-group name. */
     QVector<Building> buildings;   /**< Buildings placed in the group (may be empty). */
+};
+
+/**
+ * @brief A generated mixed group of timonium deposits (for resource slots).
+ */
+struct GeneratedResourceGroup
+{
+    QString name;                    /**< Mixed-group name. */
+    QVector<ResourcePatch> patches;  /**< Deposits placed in the group. */
 };
 
 #endif // PLACEMENTRULE_H
