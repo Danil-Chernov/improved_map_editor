@@ -26,6 +26,9 @@ qt_add_library(prebuild_map_core STATIC
     core/defendercatalog.h
     core/difficultymodel.cpp
     core/difficultymodel.h
+    core/resourcepatch.h
+    core/mapxmlwriter.cpp
+    core/mapxmlwriter.h
 )
 
 target_link_libraries(prebuild_map_core PUBLIC Qt::Core)
@@ -96,4 +99,8 @@ if(BUILD_TESTING)
     qt_add_executable(tst_difficultymodel tests/tst_difficultymodel.cpp)
     target_link_libraries(tst_difficultymodel PRIVATE Qt::Test prebuild_map_core)
     add_test(NAME tst_difficultymodel COMMAND tst_difficultymodel)
+
+    qt_add_executable(tst_mapxmlwriter tests/tst_mapxmlwriter.cpp)
+    target_link_libraries(tst_mapxmlwriter PRIVATE Qt::Test prebuild_map_core)
+    add_test(NAME tst_mapxmlwriter COMMAND tst_mapxmlwriter)
 endif()

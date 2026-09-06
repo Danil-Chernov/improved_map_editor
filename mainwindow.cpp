@@ -8,6 +8,8 @@
 
 #include <QAbstractButton>
 #include <QComboBox>
+#include <QFile>
+#include <QFileDialog>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLayoutItem>
@@ -15,7 +17,9 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QStringList>
+#include <QTextStream>
 #include <QToolButton>
 
 #include "core/building.h"
@@ -25,6 +29,7 @@
 #include "core/defendercatalog.h"
 #include "core/difficultymodel.h"
 #include "core/mapproject.h"
+#include "core/mapxmlwriter.h"
 #include "core/resourcepatch.h"
 #include "core/resourceslot.h"
 #include "core/startpoint.h"
@@ -1161,6 +1166,87 @@ void MainWindow::on_btnRemoveResourcePatch_clicked()
     if (item != nullptr) {
         m_project->removeResourcePatch(item->data(Qt::UserRole).toInt());
     }
+}
+
+namespace {
+
+/**
+ * @brief Writes @p text to @p path as UTF-8.
+ * @param[in] path Destination file path.
+ * @param[in] text Content to write.
+ * @return true on success.
+ */
+bool writeTextFile(const QString &path, const QString &text)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        return false;
+    }
+    const QByteArray bytes = text.toUtf8();
+    return file.write(bytes) == bytes.size();
+}
+
+}  // namespace
+
+void MainWindow::on_actionOpenMap_triggered()
+{
+    const QString path = QFileDialog::getOpenFileName(this, tr("Открыть карту"), QString(),
+                                                      tr("Карты Rise of Legends (*.map)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QMessageBox::warning(this, tr("Открытие карты"), tr("Не удалось прочитать файл."));
+        return;
+    }
+
+    const QString text = QString::fromUtf8(file.readAll());
+    const QRegularExpressionMatch match =
+        QRegularExpression(QStringLiteral("map_xs=\"(\\d+)\"")).match(text);
+    if (match.hasMatch()) {
+        ui->spinMapSize->setValue(match.captured(1).toInt());
+        statusBar()->showMessage(tr("Размер карты из файла: %1").arg(match.captured(1)), 5000);
+    } else {
+        QMessageBox::information(this, tr("Открытие карты"),
+                                 tr("В файле не найден map_xs — размер карты не изменён."));
+    }
+}
+
+void MainWindow::on_actionSaveMap_triggered()
+{
+    const QString path = QFileDialog::getSaveFileName(this, tr("Сохранить как .map"), QString(),
+                                                      tr("Карты Rise of Legends (*.map)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    if (writeTextFile(path, MapXmlWriter::standaloneMapDocument(*m_project))) {
+        statusBar()->showMessage(tr("Сохранено: %1").arg(path), 5000);
+    } else {
+        QMessageBox::warning(this, tr("Сохранение карты"), tr("Не удалось записать файл."));
+    }
+}
+
+void MainWindow::on_actionExportXml_triggered()
+{
+    const QString path = QFileDialog::getSaveFileName(this, tr("Экспорт XML"), QString(),
+                                                      tr("Текст (*.txt)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    if (writeTextFile(path, MapXmlWriter::fullFragment(*m_project))) {
+        statusBar()->showMessage(tr("Экспортировано: %1").arg(path), 5000);
+    } else {
+        QMessageBox::warning(this, tr("Экспорт XML"), tr("Не удалось записать файл."));
+    }
+}
+
+void MainWindow::on_actionQuit_triggered()
+{
+    close();
 }
 
 void MainWindow::updateUnusedStatusLabel()

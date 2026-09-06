@@ -184,6 +184,18 @@ private slots:
     /** @brief Deletes the patch selected in the group's patch list. */
     void on_btnRemoveResourcePatch_clicked();
 
+    /** @brief Reads map_xs from a chosen `.map` and applies it as the grid size. */
+    void on_actionOpenMap_triggered();
+
+    /** @brief Writes a standalone `.map` document for the current project. */
+    void on_actionSaveMap_triggered();
+
+    /** @brief Writes the raw `.map` XML fragments to a text file. */
+    void on_actionExportXml_triggered();
+
+    /** @brief Closes the window. */
+    void on_actionQuit_triggered();
+
     /** @brief Opens the guard-variant picker for the selected building slot. */
     void on_btnAssignSlotGuards_clicked();
 
