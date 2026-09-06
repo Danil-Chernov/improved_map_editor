@@ -21,6 +21,8 @@ MapProject::MapProject(QObject *parent)
     , m_nextBuildingSlotId(1)
     , m_nextResourceSlotId(1)
     , m_unusedStartVariants(DifficultyModel::kLevelCount, 0)
+    , m_mixedGroups{ QStringLiteral("Mix_group_unique_name") }
+    , m_currentMixedGroup(QStringLiteral("Mix_group_unique_name"))
 {
 }
 
@@ -233,6 +235,7 @@ QVector<int> MapProject::addBuilding(const QPoint &cell, const QString &type, in
         b.colorIndex = colorIndex;
         b.defenders = defenders;
         b.name = name;
+        b.mixedGroup = m_currentMixedGroup;
         b.symmetryGroupId = groupId;
         m_buildings.append(b);
         ids.append(b.id);
@@ -646,6 +649,99 @@ bool MapProject::removeResourceSlot(int id)
 int MapProject::unusedStartVariant(int level) const
 {
     return (level >= 0 && level < m_unusedStartVariants.size()) ? m_unusedStartVariants.at(level) : 0;
+}
+
+const QStringList &MapProject::mixedGroups() const
+{
+    return m_mixedGroups;
+}
+
+const QString &MapProject::currentMixedGroup() const
+{
+    return m_currentMixedGroup;
+}
+
+void MapProject::setCurrentMixedGroup(const QString &name)
+{
+    if (name != m_currentMixedGroup && m_mixedGroups.contains(name)) {
+        m_currentMixedGroup = name;
+        emit changed();
+    }
+}
+
+bool MapProject::createMixedGroup(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty() || m_mixedGroups.contains(trimmed)) {
+        return false;
+    }
+
+    m_mixedGroups.append(trimmed);
+    m_currentMixedGroup = trimmed;
+    emit changed();
+    return true;
+}
+
+bool MapProject::renameMixedGroup(const QString &oldName, const QString &newName)
+{
+    const QString trimmed = newName.trimmed();
+    const int index = m_mixedGroups.indexOf(oldName);
+    if (index < 0 || trimmed.isEmpty()) {
+        return false;
+    }
+    if (trimmed != oldName && m_mixedGroups.contains(trimmed)) {
+        return false;
+    }
+
+    m_mixedGroups[index] = trimmed;
+    for (Building &b : m_buildings) {
+        if (b.mixedGroup == oldName) {
+            b.mixedGroup = trimmed;
+        }
+    }
+    if (m_currentMixedGroup == oldName) {
+        m_currentMixedGroup = trimmed;
+    }
+
+    emit changed();
+    return true;
+}
+
+bool MapProject::removeMixedGroup(const QString &name)
+{
+    if (m_mixedGroups.size() <= 1 || !m_mixedGroups.contains(name)) {
+        return false;
+    }
+
+    for (int i = m_buildings.size() - 1; i >= 0; --i) {
+        if (m_buildings.at(i).mixedGroup == name) {
+            m_buildings.removeAt(i);
+        }
+    }
+
+    m_mixedGroups.removeAll(name);
+    if (m_currentMixedGroup == name) {
+        m_currentMixedGroup = m_mixedGroups.first();
+    }
+
+    emit changed();
+    return true;
+}
+
+bool MapProject::setBuildingMixedGroup(int buildingId, const QString &groupName)
+{
+    if (!m_mixedGroups.contains(groupName)) {
+        return false;
+    }
+
+    for (Building &b : m_buildings) {
+        if (b.id == buildingId) {
+            b.mixedGroup = groupName;
+            emit changed();
+            return true;
+        }
+    }
+    return false;
 }
 
 bool MapProject::setUnusedStartVariant(int level, int variantId)

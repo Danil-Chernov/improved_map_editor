@@ -138,6 +138,27 @@ private slots:
      */
     void applyBuildingType();
 
+    /**
+     * @brief Selects the mixed group new placements join.
+     * @param[in] row Selected row, or -1.
+     */
+    void on_listMixedGroups_currentRowChanged(int row);
+
+    /** @brief Prompts for a name and creates a mixed group. */
+    void on_btnCreateMixedGroup_clicked();
+
+    /** @brief Prompts for a new name and renames the selected mixed group. */
+    void on_btnRenameMixedGroup_clicked();
+
+    /** @brief Confirms, then deletes the selected mixed group and its buildings. */
+    void on_btnDeleteMixedGroup_clicked();
+
+    /** @brief Deletes the building selected in the group's building list. */
+    void on_btnRemoveFromGroup_clicked();
+
+    /** @brief Reassigns the selected building to the target group combo. */
+    void on_btnMoveToGroup_clicked();
+
     /** @brief Opens the guard-variant picker for the selected building slot. */
     void on_btnAssignSlotGuards_clicked();
 
@@ -228,6 +249,12 @@ private:
      *        custom types, keeping the current selection.
      */
     void refreshBuildingTypeCombo();
+
+    /**
+     * @brief Rebuilds the mixed-group lists, move-target combo and info label
+     *        from the project.
+     */
+    void refreshMixedGroups();
 
     /**
      * @brief Rebuilds listBuildingSlots and the count label from the project.

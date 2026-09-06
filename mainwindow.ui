@@ -1321,6 +1321,74 @@
               <attribute name="title">
                <string>Mixed группы</string>
               </attribute>
+              <layout class="QVBoxLayout" name="mixedGroupsLayout">
+               <item>
+                <widget class="QLabel" name="labelMixedGroupsHint">
+                 <property name="text">
+                  <string>Новые здания попадают в выбранную группу:</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QListWidget" name="listMixedGroups"/>
+               </item>
+               <item>
+                <layout class="QHBoxLayout" name="mixedGroupButtonsRow">
+                 <item>
+                  <widget class="QPushButton" name="btnCreateMixedGroup">
+                   <property name="text">
+                    <string>Создать</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnRenameMixedGroup">
+                   <property name="text">
+                    <string>Переименовать</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnDeleteMixedGroup">
+                   <property name="text">
+                    <string>Удалить</string>
+                   </property>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <widget class="QLabel" name="lblMixedGroupInfo">
+                 <property name="text">
+                  <string>Зданий в группе: 0</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="QListWidget" name="listGroupBuildings"/>
+               </item>
+               <item>
+                <layout class="QHBoxLayout" name="groupBuildingButtonsRow">
+                 <item>
+                  <widget class="QPushButton" name="btnRemoveFromGroup">
+                   <property name="text">
+                    <string>Удалить здание</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QPushButton" name="btnMoveToGroup">
+                   <property name="text">
+                    <string>Переместить в:</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QComboBox" name="cmbMoveTargetGroup"/>
+                 </item>
+                </layout>
+               </item>
+              </layout>
              </widget>
              <widget class="QWidget" name="tabPlainResources">
               <attribute name="title">

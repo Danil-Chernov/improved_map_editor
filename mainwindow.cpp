@@ -8,10 +8,12 @@
 
 #include <QAbstractButton>
 #include <QComboBox>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLayoutItem>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QStringList>
 #include <QToolButton>
@@ -166,6 +168,9 @@ MainWindow::MainWindow(QWidget *parent)
     applyBuildingType();
     ui->mapView->setCurrentName(ui->editBuildingName->text());
 
+    connect(m_project, &MapProject::changed, this, &MainWindow::refreshMixedGroups);
+    refreshMixedGroups();
+
     onSymmetryControlsChanged();
     onCanvasSelectionChanged(0);
 }
@@ -287,6 +292,10 @@ void MainWindow::onCanvasSelectionChanged(int buildingId)
         b->symmetryGroupId >= 0 ? tr("Группа симметрии: %1").arg(b->symmetryGroupId)
                                  : tr("Группа симметрии: нет"),
         this));
+    if (!b->mixedGroup.isEmpty()) {
+        ui->objectInspectorLayout->addWidget(
+            new QLabel(tr("Mixed-группа: %1").arg(b->mixedGroup), this));
+    }
 
     QStringList defenderLines;
     for (const Defender &d : b->defenders) {
@@ -924,6 +933,120 @@ void MainWindow::applyBuildingType()
     const QString custom = ui->editCustomBuildingType->text().trimmed();
     const QString type = custom.isEmpty() ? ui->cmbBuildingType->currentData().toString() : custom;
     ui->mapView->setCurrentType(type.isEmpty() ? QStringLiteral("SmallCity") : type);
+}
+
+void MainWindow::refreshMixedGroups()
+{
+    const QStringList &groups = m_project->mixedGroups();
+    const QString current = m_project->currentMixedGroup();
+
+    ui->listMixedGroups->blockSignals(true);
+    ui->listMixedGroups->clear();
+    ui->listMixedGroups->addItems(groups);
+    const int currentRow = groups.indexOf(current);
+    ui->listMixedGroups->setCurrentRow(currentRow >= 0 ? currentRow : 0);
+    ui->listMixedGroups->blockSignals(false);
+
+    ui->cmbMoveTargetGroup->blockSignals(true);
+    const QString keepTarget = ui->cmbMoveTargetGroup->currentText();
+    ui->cmbMoveTargetGroup->clear();
+    for (const QString &group : groups) {
+        if (group != current) {
+            ui->cmbMoveTargetGroup->addItem(group);
+        }
+    }
+    const int targetIndex = ui->cmbMoveTargetGroup->findText(keepTarget);
+    if (targetIndex >= 0) {
+        ui->cmbMoveTargetGroup->setCurrentIndex(targetIndex);
+    }
+    ui->cmbMoveTargetGroup->blockSignals(false);
+
+    ui->listGroupBuildings->clear();
+    int count = 0;
+    for (const Building &b : m_project->buildings()) {
+        if (b.mixedGroup != current) {
+            continue;
+        }
+        ++count;
+        QListWidgetItem *item = new QListWidgetItem(
+            tr("#%1 · (%2, %3) · %4")
+                .arg(b.id)
+                .arg(b.cell.x())
+                .arg(b.cell.y())
+                .arg(BuildingCatalog::displayName(b.type)),
+            ui->listGroupBuildings);
+        item->setData(Qt::UserRole, b.id);
+    }
+
+    ui->lblMixedGroupInfo->setText(tr("Группа «%1» · зданий: %2").arg(current).arg(count));
+}
+
+void MainWindow::on_listMixedGroups_currentRowChanged(int row)
+{
+    const QStringList &groups = m_project->mixedGroups();
+    if (row >= 0 && row < groups.size()) {
+        m_project->setCurrentMixedGroup(groups.at(row));
+    }
+}
+
+void MainWindow::on_btnCreateMixedGroup_clicked()
+{
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Новая mixed-группа"), tr("Имя группы:"),
+                                               QLineEdit::Normal, tr("New_Group"), &ok);
+    if (ok && !name.trimmed().isEmpty() && !m_project->createMixedGroup(name)) {
+        QMessageBox::warning(this, tr("Mixed-группы"),
+                             tr("Группа «%1» уже существует.").arg(name.trimmed()));
+    }
+}
+
+void MainWindow::on_btnRenameMixedGroup_clicked()
+{
+    const QListWidgetItem *current = ui->listMixedGroups->currentItem();
+    if (current == nullptr) {
+        return;
+    }
+
+    const QString oldName = current->text();
+    bool ok = false;
+    const QString newName = QInputDialog::getText(this, tr("Переименовать группу"), tr("Новое имя:"),
+                                                  QLineEdit::Normal, oldName, &ok);
+    if (ok && !newName.trimmed().isEmpty() && newName != oldName
+        && !m_project->renameMixedGroup(oldName, newName)) {
+        QMessageBox::warning(this, tr("Mixed-группы"), tr("Имя «%1» уже занято.").arg(newName.trimmed()));
+    }
+}
+
+void MainWindow::on_btnDeleteMixedGroup_clicked()
+{
+    const QListWidgetItem *current = ui->listMixedGroups->currentItem();
+    if (current == nullptr) {
+        return;
+    }
+
+    const QString name = current->text();
+    const auto answer = QMessageBox::question(
+        this, tr("Удаление группы"), tr("Удалить группу «%1» и все её здания?").arg(name));
+    if (answer == QMessageBox::Yes && !m_project->removeMixedGroup(name)) {
+        QMessageBox::warning(this, tr("Mixed-группы"), tr("Нельзя удалить последнюю группу."));
+    }
+}
+
+void MainWindow::on_btnRemoveFromGroup_clicked()
+{
+    const QListWidgetItem *item = ui->listGroupBuildings->currentItem();
+    if (item != nullptr) {
+        m_project->removeBuilding(item->data(Qt::UserRole).toInt());
+    }
+}
+
+void MainWindow::on_btnMoveToGroup_clicked()
+{
+    const QListWidgetItem *item = ui->listGroupBuildings->currentItem();
+    const QString target = ui->cmbMoveTargetGroup->currentText();
+    if (item != nullptr && !target.isEmpty()) {
+        m_project->setBuildingMixedGroup(item->data(Qt::UserRole).toInt(), target);
+    }
 }
 
 void MainWindow::updateUnusedStatusLabel()

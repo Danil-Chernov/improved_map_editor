@@ -59,6 +59,9 @@ private slots:
 
     /** @brief Unused-start guard variant is stored per level, 0 = none. */
     void unusedStartVariantPerLevel();
+
+    /** @brief New buildings join the current mixed group; rename/remove cascade. */
+    void mixedGroupsLifecycle();
 };
 
 void TestMapProject::addBuildingStandalone()
@@ -283,6 +286,33 @@ void TestMapProject::unusedStartVariantPerLevel()
 
     QVERIFY(!project.setUnusedStartVariant(5, 1));
     QCOMPARE(project.unusedStartVariant(5), 0);
+}
+
+void TestMapProject::mixedGroupsLifecycle()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    const QString first = project.currentMixedGroup();
+    const int b1 = project.addBuilding(QPoint(1, 1), QStringLiteral("Camp"), 0).first();
+    QCOMPARE(project.building(b1)->mixedGroup, first);
+
+    QVERIFY(project.createMixedGroup(QStringLiteral("Grp2")));
+    QCOMPARE(project.currentMixedGroup(), QStringLiteral("Grp2"));
+    const int b2 = project.addBuilding(QPoint(2, 2), QStringLiteral("Camp"), 0).first();
+    QCOMPARE(project.building(b2)->mixedGroup, QStringLiteral("Grp2"));
+
+    QVERIFY(project.renameMixedGroup(QStringLiteral("Grp2"), QStringLiteral("Renamed")));
+    QCOMPARE(project.building(b2)->mixedGroup, QStringLiteral("Renamed"));
+    QCOMPARE(project.currentMixedGroup(), QStringLiteral("Renamed"));
+
+    QVERIFY(project.setBuildingMixedGroup(b2, first));
+    QCOMPARE(project.building(b2)->mixedGroup, first);
+
+    QVERIFY(project.removeMixedGroup(QStringLiteral("Renamed")));   // now empty
+    QCOMPARE(project.mixedGroups().size(), 1);
+    QVERIFY(!project.removeMixedGroup(first));                      // last one stays
+    QCOMPARE(project.buildings().size(), 2);
 }
 
 QTEST_MAIN(TestMapProject)

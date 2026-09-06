@@ -145,6 +145,18 @@ public:
      */
     int unusedStartVariant(int level) const;
 
+    /**
+     * @brief The ordered mixed-group names for the detailed generator.
+     * @return Reference to the current list; always has at least one entry.
+     */
+    const QStringList &mixedGroups() const;
+
+    /**
+     * @brief The group that newly placed buildings join.
+     * @return A name present in mixedGroups().
+     */
+    const QString &currentMixedGroup() const;
+
 public slots:
     /**
      * @brief Resizes the grid, discarding buildings that fall outside it.
@@ -337,6 +349,44 @@ public slots:
      */
     bool setUnusedStartVariant(int level, int variantId);
 
+    /**
+     * @brief Chooses the mixed group that later placements join.
+     * @param[in] name Group name; ignored if not in mixedGroups().
+     */
+    void setCurrentMixedGroup(const QString &name);
+
+    /**
+     * @brief Appends a new empty mixed group.
+     * @param[in] name Group name; must be non-empty and not already present.
+     * @return true if the group was added.
+     */
+    bool createMixedGroup(const QString &name);
+
+    /**
+     * @brief Renames a mixed group, updating every building that referenced it.
+     * @param[in] oldName Existing group name.
+     * @param[in] newName New name; must be non-empty and not already used by a
+     *            different group.
+     * @return true if the rename was applied.
+     */
+    bool renameMixedGroup(const QString &oldName, const QString &newName);
+
+    /**
+     * @brief Removes a mixed group and every building assigned to it.
+     * @param[in] name Group to remove.
+     * @return true if removed; false when @p name is unknown or is the last
+     *         remaining group.
+     */
+    bool removeMixedGroup(const QString &name);
+
+    /**
+     * @brief Reassigns a building to another mixed group.
+     * @param[in] buildingId Identifier of the building.
+     * @param[in] groupName Target group; must exist.
+     * @return true if the building and group are valid.
+     */
+    bool setBuildingMixedGroup(int buildingId, const QString &groupName);
+
 signals:
     /**
      * @brief Emitted after mapSize() changes.
@@ -395,6 +445,8 @@ private:
     QVector<ResourceSlot> m_resourceSlots;
     int m_nextResourceSlotId;
     QVector<int> m_unusedStartVariants;
+    QStringList m_mixedGroups;
+    QString m_currentMixedGroup;
 };
 
 #endif // MAPPROJECT_H
