@@ -27,6 +27,9 @@ qt_add_library(prebuild_map_core STATIC
     core/difficultymodel.cpp
     core/difficultymodel.h
     core/resourcepatch.h
+    core/placementrule.h
+    core/placementrulegenerator.cpp
+    core/placementrulegenerator.h
     core/mapxmlwriter.cpp
     core/mapxmlwriter.h
 )
@@ -103,4 +106,8 @@ if(BUILD_TESTING)
     qt_add_executable(tst_mapxmlwriter tests/tst_mapxmlwriter.cpp)
     target_link_libraries(tst_mapxmlwriter PRIVATE Qt::Test prebuild_map_core)
     add_test(NAME tst_mapxmlwriter COMMAND tst_mapxmlwriter)
+
+    qt_add_executable(tst_placementrulegenerator tests/tst_placementrulegenerator.cpp)
+    target_link_libraries(tst_placementrulegenerator PRIVATE Qt::Test prebuild_map_core)
+    add_test(NAME tst_placementrulegenerator COMMAND tst_placementrulegenerator)
 endif()

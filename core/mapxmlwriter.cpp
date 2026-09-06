@@ -10,6 +10,7 @@
 #include "building.h"
 #include "mapgeometry.h"
 #include "mapproject.h"
+#include "placementrulegenerator.h"
 #include "startpoint.h"
 
 namespace {
@@ -82,6 +83,26 @@ QString buildingEntry(const Building &b, int ordinal)
 }
 
 /**
+ * @brief One `<CASTMEMBER type="MixedGroup">` for a named building list.
+ * @param[in] groupName Mixed-group name.
+ * @param[in] buildings Buildings to place; empty emits an empty castmember.
+ * @param[in,out] ordinal Running zero-based building ordinal for the `o`/name.
+ * @return XML text.
+ */
+QString castMemberBlock(const QString &groupName, const QVector<Building> &buildings, int &ordinal)
+{
+    QString out = QStringLiteral("      <CASTMEMBER type=\"MixedGroup\" name=\"%1\" cx=\"-1\" "
+                                 "cy=\"-1\" starting_location_index=\"-1\">\n")
+                      .arg(groupName);
+    for (const Building &b : buildings) {
+        out += buildingEntry(b, ordinal++);
+    }
+    out += QStringLiteral("        <CAST_LANDSCAPES/>\n");
+    out += QStringLiteral("      </CASTMEMBER>\n");
+    return out;
+}
+
+/**
  * @brief A single mandatory relic placement rule.
  * @param[in] name Rule name.
  * @param[in] number Relic count.
@@ -108,6 +129,46 @@ QString relicRule(const QString &name, int number, int chance)
     return out;
 }
 
+/**
+ * @brief One generated custom `<PLACEMENT_RULE>` (city / unused-start / Difficulty).
+ * @param[in] rule The rule to render.
+ * @return XML text.
+ */
+QString customRuleBlock(const PlacementRule &rule)
+{
+    QString out;
+    out += QStringLiteral(
+               "    <PLACEMENT_RULE name=\"%1\" type=\"%2\" number=\"0\" chance=\"%3\" spacing=\"0\" "
+               "group_spacing=\"0\" pattern=\"1\" players_keep_away=\"0\" players_stay_near=\"0\" "
+               "center_keep_away=\"0\" center_stay_near=\"0\" edge_keep_away=\"0\" "
+               "edge_stay_near=\"0\" tribute_index=\"-1\" tribute_string=\"Not Set\" "
+               "defenders_min=\"0\" defenders_max=\"0\" defender_spawn_rate_override=\"-1\" "
+               "defender_type=\"Default\" village_type=\"Default\" difficulty_flags=\"15\">\n")
+               .arg(rule.name, rule.type, rule.chance);
+
+    out += QStringLiteral("      <MIXED_GROUPS>\n");
+    for (const RuleGroupRef &ref : rule.mixedGroups) {
+        out += QStringLiteral("        <MIXED_GROUP name=\"%1\" multiplier=\"%2\"/>\n")
+                   .arg(ref.name, ref.multiplier);
+    }
+    out += QStringLiteral("      </MIXED_GROUPS>\n");
+
+    out += QStringLiteral("      <DEPENDANT_ENTRIES>\n");
+    for (const QString &name : rule.dependant) {
+        out += QStringLiteral("        <MIXED_GROUP name=\"%1\"/>\n").arg(name);
+    }
+    out += QStringLiteral("      </DEPENDANT_ENTRIES>\n");
+
+    out += QStringLiteral("      <EXCLUSIVE_ENTRIES>\n");
+    for (const QString &name : rule.exclusive) {
+        out += QStringLiteral("        <MIXED_GROUP name=\"%1\"/>\n").arg(name);
+    }
+    out += QStringLiteral("      </EXCLUSIVE_ENTRIES>\n");
+
+    out += QStringLiteral("    </PLACEMENT_RULE>\n");
+    return out;
+}
+
 }  // namespace
 
 namespace MapXmlWriter {
@@ -115,33 +176,26 @@ namespace MapXmlWriter {
 QString mixedGroupsBlock(const MapProject &project)
 {
     const QVector<Building> &buildings = project.buildings();
+    int ordinal = 0;
 
     QString out;
     for (const QString &groupName : project.mixedGroups()) {
-        QString entries;
-        for (int i = 0; i < buildings.size(); ++i) {
-            if (buildings.at(i).mixedGroup == groupName) {
-                entries += buildingEntry(buildings.at(i), i);
+        QVector<Building> inGroup;
+        for (const Building &b : buildings) {
+            if (b.mixedGroup == groupName) {
+                inGroup.append(b);
             }
         }
 
-        if (entries.isEmpty()) {
-            if (groupName.startsWith(QLatin1String("Diff_"))) {
-                out += QStringLiteral("      <CASTMEMBER type=\"MixedGroup\" name=\"%1\" cx=\"-1\" "
-                                      "cy=\"-1\" starting_location_index=\"-1\">\n")
-                           .arg(groupName);
-                out += QStringLiteral("        <CAST_LANDSCAPES/>\n");
-                out += QStringLiteral("      </CASTMEMBER>\n");
-            }
+        if (inGroup.isEmpty() && !groupName.startsWith(QLatin1String("Diff_"))) {
             continue;
         }
+        out += castMemberBlock(groupName, inGroup, ordinal);
+    }
 
-        out += QStringLiteral("      <CASTMEMBER type=\"MixedGroup\" name=\"%1\" cx=\"-1\" cy=\"-1\" "
-                              "starting_location_index=\"-1\">\n")
-                   .arg(groupName);
-        out += entries;
-        out += QStringLiteral("        <CAST_LANDSCAPES/>\n");
-        out += QStringLiteral("      </CASTMEMBER>\n");
+    const PlacementRuleGenerator::Output generated = PlacementRuleGenerator::generate(project);
+    for (const GeneratedGroup &group : generated.groups) {
+        out += castMemberBlock(group.name, group.buildings, ordinal);
     }
     return out;
 }
@@ -166,13 +220,17 @@ QString startsBlock(const MapProject &project)
 
 QString placementRulesBlock(const MapProject &project)
 {
-    Q_UNUSED(project);
-
     QString out = QStringLiteral("  <PLACEMENT_RULES run_rules=\"1\">\n");
     out += QStringLiteral("    <OFF_LIMITS/>\n");
     out += relicRule(QStringLiteral("Goody Boxes 100x6"), 6, 100);
     out += relicRule(QStringLiteral("Goody Boxes 70x1"), 1, 70);
     out += relicRule(QStringLiteral("Goody Boxes 30x1"), 1, 30);
+
+    const PlacementRuleGenerator::Output generated = PlacementRuleGenerator::generate(project);
+    for (const PlacementRule &rule : generated.rules) {
+        out += customRuleBlock(rule);
+    }
+
     out += QStringLiteral("  </PLACEMENT_RULES>\n");
     return out;
 }

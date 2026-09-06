@@ -5,6 +5,7 @@
 
 #include <QtTest/QtTest>
 
+#include "core/difficultymodel.h"
 #include "core/mapgeometry.h"
 #include "core/mapproject.h"
 #include "core/mapxmlwriter.h"
@@ -31,6 +32,9 @@ private slots:
 
     /** @brief A standalone document is a single MAP element. */
     void standaloneDocumentWrapsMap();
+
+    /** @brief A guarded city adds its castmember and custom rule to the output. */
+    void cityRulesFlowThrough();
 };
 
 void TestMapXmlWriter::buildingEntryHasScaledBounds()
@@ -95,6 +99,27 @@ void TestMapXmlWriter::standaloneDocumentWrapsMap()
     QVERIFY(xml.startsWith(QStringLiteral("<MAP map_xs=\"48\" map_ys=\"48\">")));
     QVERIFY(xml.trimmed().endsWith(QStringLiteral("</MAP>")));
     QVERIFY(xml.contains(QStringLiteral("<CASTMEMBER type=\"Group\" name=\"Mixed Groups\">")));
+}
+
+void TestMapXmlWriter::cityRulesFlowThrough()
+{
+    MapProject project;
+    project.setMapSize(64);
+
+    const int variant = project.difficulty()->addVariant(0);
+    project.difficulty()->setVariantDefenders(0, variant, { { 2, QStringLiteral("Default") } });
+    const int cityId = project.addCity(QPoint(20, 20)).first();
+    project.setCityVariants(cityId, 0, { variant });
+
+    const QString groups = MapXmlWriter::mixedGroupsBlock(project);
+    QVERIFY(groups.contains(QStringLiteral("name=\"Diff_Easy\"")));
+    QVERIFY(groups.contains(QStringLiteral("name=\"City1_Easy_V1\"")));
+
+    const QString rules = MapXmlWriter::placementRulesBlock(project);
+    QVERIFY(rules.contains(QStringLiteral("Goody Boxes 100x6")));
+    QVERIFY(rules.contains(QStringLiteral("name=\"Difficulty\"")));
+    QVERIFY(rules.contains(QStringLiteral("name=\"City1_Easy_Rule\"")));
+    QVERIFY(rules.contains(QStringLiteral("<MIXED_GROUP name=\"City1_Easy_V1\" multiplier=\"1\"/>")));
 }
 
 QTEST_MAIN(TestMapXmlWriter)
