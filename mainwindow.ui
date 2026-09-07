@@ -1487,15 +1487,244 @@
        </widget>
       </widget>
       <widget class="QWidget" name="pageTerrainEditor">
-       <layout class="QVBoxLayout" name="terrainPageLayout">
+       <layout class="QHBoxLayout" name="terrainPageLayout">
         <item>
-         <widget class="QLabel" name="lblTerrainPlaceholder">
-          <property name="alignment">
-           <set>Qt::AlignmentFlag::AlignCenter</set>
-          </property>
-          <property name="text">
-           <string>Редактор ландшафта — скоро</string>
-          </property>
+         <widget class="TerrainCanvas" name="terrainView"/>
+        </item>
+        <item>
+         <widget class="QWidget" name="terrainPanel" native="true">
+          <layout class="QVBoxLayout" name="terrainPanelLayout">
+           <item>
+            <widget class="QGroupBox" name="grpTerrainLayers">
+             <property name="title">
+              <string>Слои</string>
+             </property>
+             <layout class="QVBoxLayout" name="terrainLayersLayout">
+              <item>
+               <widget class="QListWidget" name="listTerrainLayers"/>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="terrainLayerButtonsRow">
+                <item>
+                 <widget class="QPushButton" name="btnAddTerrainLayer">
+                  <property name="text">
+                   <string>Добавить</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="btnRemoveTerrainLayer">
+                  <property name="text">
+                   <string>Удалить</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+             </layout>
+            </widget>
+           </item>
+           <item>
+            <widget class="QGroupBox" name="grpTerrainLayerProps">
+             <property name="title">
+              <string>Свойства слоя</string>
+             </property>
+             <layout class="QFormLayout" name="terrainLayerPropsForm">
+              <item row="0" column="0">
+               <widget class="QLabel" name="labelLayerStyle">
+                <property name="text">
+                 <string>Стиль:</string>
+                </property>
+               </widget>
+              </item>
+              <item row="0" column="1">
+               <widget class="QComboBox" name="cmbLayerStyle"/>
+              </item>
+              <item row="1" column="0">
+               <widget class="QLabel" name="labelLayerHeight">
+                <property name="text">
+                 <string>Высота (0-1):</string>
+                </property>
+               </widget>
+              </item>
+              <item row="1" column="1">
+               <widget class="QDoubleSpinBox" name="spinLayerHeight">
+                <property name="maximum">
+                 <double>1.000000000000000</double>
+                </property>
+                <property name="singleStep">
+                 <double>0.050000000000000</double>
+                </property>
+                <property name="value">
+                 <double>0.500000000000000</double>
+                </property>
+               </widget>
+              </item>
+              <item row="2" column="0">
+               <widget class="QLabel" name="labelLayerSigma">
+                <property name="text">
+                 <string>σ слоя:</string>
+                </property>
+               </widget>
+              </item>
+              <item row="2" column="1">
+               <layout class="QHBoxLayout" name="layerSigmaRow">
+                <item>
+                 <widget class="QDoubleSpinBox" name="spinLayerSigma">
+                  <property name="minimum">
+                   <double>0.000000000000000</double>
+                  </property>
+                  <property name="maximum">
+                   <double>50.000000000000000</double>
+                  </property>
+                  <property name="value">
+                   <double>1.000000000000000</double>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QCheckBox" name="chkLayerAutoSigma">
+                  <property name="text">
+                   <string>Авто</string>
+                  </property>
+                  <property name="checked">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item row="3" column="0">
+               <widget class="QLabel" name="labelLayerRidge">
+                <property name="text">
+                 <string>Угол дюн (°):</string>
+                </property>
+               </widget>
+              </item>
+              <item row="3" column="1">
+               <widget class="QDoubleSpinBox" name="spinLayerRidgeAngle">
+                <property name="minimum">
+                 <double>-360.000000000000000</double>
+                </property>
+                <property name="maximum">
+                 <double>360.000000000000000</double>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </widget>
+           </item>
+           <item>
+            <widget class="QGroupBox" name="grpTerrainBrush">
+             <property name="title">
+              <string>Кисть</string>
+             </property>
+             <layout class="QVBoxLayout" name="terrainBrushLayout">
+              <item>
+               <layout class="QHBoxLayout" name="terrainTargetRow">
+                <item>
+                 <widget class="QRadioButton" name="radTerrainTargetLayer">
+                  <property name="text">
+                   <string>Слой</string>
+                  </property>
+                  <property name="checked">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QRadioButton" name="radTerrainTargetPass">
+                  <property name="text">
+                   <string>Проход</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <widget class="QCheckBox" name="chkTerrainErase">
+                <property name="text">
+                 <string>Ластик</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="terrainRadiusRow">
+                <item>
+                 <widget class="QLabel" name="labelTerrainRadius">
+                  <property name="text">
+                   <string>Радиус:</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QSpinBox" name="spinTerrainRadius">
+                  <property name="minimum">
+                   <number>1</number>
+                  </property>
+                  <property name="maximum">
+                   <number>80</number>
+                  </property>
+                  <property name="value">
+                   <number>12</number>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="terrainSymmetryRow">
+                <item>
+                 <widget class="QCheckBox" name="chkTerrainSymX">
+                  <property name="text">
+                   <string>Симметрия X</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QCheckBox" name="chkTerrainSymY">
+                  <property name="text">
+                   <string>Симметрия Y</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="terrainClearRow">
+                <item>
+                 <widget class="QPushButton" name="btnTerrainClearLayers">
+                  <property name="text">
+                   <string>Очистить слои</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QPushButton" name="btnTerrainClearPass">
+                  <property name="text">
+                   <string>Очистить проход</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+             </layout>
+            </widget>
+           </item>
+           <item>
+            <spacer name="terrainPanelSpacer">
+             <property name="orientation">
+              <enum>Qt::Orientation::Vertical</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>20</width>
+               <height>40</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
          </widget>
         </item>
        </layout>
@@ -1571,6 +1800,11 @@
    <class>MapCanvas</class>
    <extends>QGraphicsView</extends>
    <header>mapcanvas.h</header>
+  </customwidget>
+  <customwidget>
+   <class>TerrainCanvas</class>
+   <extends>QWidget</extends>
+   <header>terraincanvas.h</header>
   </customwidget>
  </customwidgets>
  <resources/>

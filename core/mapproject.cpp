@@ -12,6 +12,7 @@
 
 #include "difficultymodel.h"
 #include "mapgeometry.h"
+#include "terrainmodel.h"
 
 MapProject::MapProject(QObject *parent)
     : QObject(parent)
@@ -20,6 +21,7 @@ MapProject::MapProject(QObject *parent)
     , m_nextSymmetryGroupId(1)
     , m_nextStartPointId(1)
     , m_difficulty(new DifficultyModel(this))
+    , m_terrain(new TerrainModel(this))
     , m_nextCityId(1)
     , m_nextBuildingSlotId(1)
     , m_nextResourceSlotId(1)
@@ -36,6 +38,11 @@ MapProject::MapProject(QObject *parent)
 DifficultyModel *MapProject::difficulty() const
 {
     return m_difficulty;
+}
+
+TerrainModel *MapProject::terrain() const
+{
+    return m_terrain;
 }
 
 const QVector<City> &MapProject::cities() const
@@ -1091,6 +1098,7 @@ QJsonObject MapProject::toJson() const
     root[QStringLiteral("nextStartPointId")] = m_nextStartPointId;
 
     root[QStringLiteral("difficulty")] = m_difficulty->toJson();
+    root[QStringLiteral("terrain")] = m_terrain->toJson();
 
     QJsonArray cities;
     for (const City &c : m_cities) {
@@ -1192,6 +1200,7 @@ bool MapProject::loadFrom(const QJsonObject &json)
     m_nextStartPointId = json.value(QStringLiteral("nextStartPointId")).toInt(m_startPoints.size() + 1);
 
     m_difficulty->loadFrom(json.value(QStringLiteral("difficulty")).toObject());
+    m_terrain->loadFrom(json.value(QStringLiteral("terrain")).toObject());
 
     m_cities.clear();
     for (const QJsonValue &v : json.value(QStringLiteral("cities")).toArray()) {

@@ -35,11 +35,14 @@
 #include "core/mapxmlwriter.h"
 #include "core/resourcepatch.h"
 #include "core/resourceslot.h"
+#include "core/terrainmodel.h"
+#include "core/terrainstylecatalog.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
 #include "defendervariantdialog.h"
 #include "guardassigndialog.h"
 #include "mapcanvas.h"
+#include "terraincanvas.h"
 
 namespace {
 
@@ -179,6 +182,14 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(m_project, &MapProject::changed, this, &MainWindow::refreshMixedGroups);
     refreshMixedGroups();
+
+    ui->terrainView->setProject(m_project);
+    for (const TerrainStyle &style : TerrainStyleCatalog::all()) {
+        ui->cmbLayerStyle->addItem(style.nameRu, style.id);
+    }
+    connect(m_project->terrain(), &TerrainModel::changed, this, &MainWindow::refreshTerrainLayers);
+    refreshTerrainLayers();
+    syncTerrainLayerProps();
 
     for (int sz = ResourcePatch::kMinSize; sz <= ResourcePatch::kMaxSize; ++sz) {
         ui->cmbPlainResSize->addItem(QString::number(sz), sz);
@@ -1218,6 +1229,7 @@ void MainWindow::syncFromProject()
     }
 
     onSymmetryControlsChanged();
+    syncTerrainLayerProps();
 }
 
 void MainWindow::on_actionNewProject_triggered()
@@ -1350,6 +1362,137 @@ void MainWindow::on_actionExportXml_triggered()
 void MainWindow::on_actionQuit_triggered()
 {
     close();
+}
+
+// ---------------------------------------------------------------------------
+// Terrain editor
+// ---------------------------------------------------------------------------
+
+void MainWindow::refreshTerrainLayers()
+{
+    TerrainModel *terrain = m_project->terrain();
+
+    ui->listTerrainLayers->blockSignals(true);
+    ui->listTerrainLayers->clear();
+    for (const TerrainLayer &layer : terrain->layers()) {
+        ui->listTerrainLayers->addItem(
+            tr("%1 · %2").arg(layer.name, TerrainStyleCatalog::displayName(layer.style)));
+    }
+    ui->listTerrainLayers->setCurrentRow(terrain->currentLayer());
+    ui->listTerrainLayers->blockSignals(false);
+}
+
+void MainWindow::syncTerrainLayerProps()
+{
+    const TerrainModel *terrain = m_project->terrain();
+    const int index = terrain->currentLayer();
+    if (index < 0 || index >= terrain->layers().size()) {
+        return;
+    }
+    const TerrainLayer &layer = terrain->layers().at(index);
+
+    const QList<QWidget *> guarded = { ui->cmbLayerStyle, ui->spinLayerHeight, ui->chkLayerAutoSigma,
+                                       ui->spinLayerSigma, ui->spinLayerRidgeAngle };
+    for (QWidget *w : guarded) {
+        w->blockSignals(true);
+    }
+
+    const int styleRow = ui->cmbLayerStyle->findData(layer.style);
+    ui->cmbLayerStyle->setCurrentIndex(styleRow >= 0 ? styleRow : 0);
+    ui->spinLayerHeight->setValue(layer.height);
+    ui->chkLayerAutoSigma->setChecked(layer.autoSigma);
+    ui->spinLayerSigma->setValue(layer.sigma);
+    ui->spinLayerSigma->setEnabled(!layer.autoSigma);
+    ui->spinLayerRidgeAngle->setValue(layer.ridgeAngle);
+
+    for (QWidget *w : guarded) {
+        w->blockSignals(false);
+    }
+}
+
+void MainWindow::on_listTerrainLayers_currentRowChanged(int row)
+{
+    if (row < 0) {
+        return;
+    }
+    m_project->terrain()->setCurrentLayer(row);
+    syncTerrainLayerProps();
+}
+
+void MainWindow::on_btnAddTerrainLayer_clicked()
+{
+    m_project->terrain()->addLayer();
+    syncTerrainLayerProps();
+}
+
+void MainWindow::on_btnRemoveTerrainLayer_clicked()
+{
+    m_project->terrain()->removeLayer(ui->listTerrainLayers->currentRow());
+    syncTerrainLayerProps();
+}
+
+void MainWindow::on_cmbLayerStyle_currentIndexChanged(int index)
+{
+    Q_UNUSED(index);
+    m_project->terrain()->setLayerStyle(m_project->terrain()->currentLayer(),
+                                        ui->cmbLayerStyle->currentData().toString());
+}
+
+void MainWindow::on_spinLayerHeight_valueChanged(double value)
+{
+    m_project->terrain()->setLayerHeight(m_project->terrain()->currentLayer(), value);
+}
+
+void MainWindow::on_chkLayerAutoSigma_toggled(bool checked)
+{
+    m_project->terrain()->setLayerAutoSigma(m_project->terrain()->currentLayer(), checked);
+    ui->spinLayerSigma->setEnabled(!checked);
+}
+
+void MainWindow::on_spinLayerSigma_valueChanged(double value)
+{
+    m_project->terrain()->setLayerSigma(m_project->terrain()->currentLayer(), value);
+}
+
+void MainWindow::on_spinLayerRidgeAngle_valueChanged(double value)
+{
+    m_project->terrain()->setLayerRidgeAngle(m_project->terrain()->currentLayer(), value);
+}
+
+void MainWindow::on_radTerrainTargetPass_toggled(bool checked)
+{
+    ui->terrainView->setPaintTarget(checked ? TerrainCanvas::PaintTarget::Pass
+                                            : TerrainCanvas::PaintTarget::Layer);
+}
+
+void MainWindow::on_chkTerrainErase_toggled(bool checked)
+{
+    ui->terrainView->setErase(checked);
+}
+
+void MainWindow::on_spinTerrainRadius_valueChanged(int value)
+{
+    ui->terrainView->setBrushRadius(value);
+}
+
+void MainWindow::on_chkTerrainSymX_toggled(bool checked)
+{
+    ui->terrainView->setSymmetryX(checked);
+}
+
+void MainWindow::on_chkTerrainSymY_toggled(bool checked)
+{
+    ui->terrainView->setSymmetryY(checked);
+}
+
+void MainWindow::on_btnTerrainClearLayers_clicked()
+{
+    m_project->terrain()->clearLayers();
+}
+
+void MainWindow::on_btnTerrainClearPass_clicked()
+{
+    m_project->terrain()->clearPass();
 }
 
 void MainWindow::updateUnusedStatusLabel()

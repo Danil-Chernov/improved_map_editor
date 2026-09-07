@@ -205,6 +205,51 @@ private slots:
     /** @brief Closes the window. */
     void on_actionQuit_triggered();
 
+    /** @brief Selects the terrain layer edited by the brush. */
+    void on_listTerrainLayers_currentRowChanged(int row);
+
+    /** @brief Appends a terrain layer. */
+    void on_btnAddTerrainLayer_clicked();
+
+    /** @brief Removes the selected terrain layer. */
+    void on_btnRemoveTerrainLayer_clicked();
+
+    /** @brief Applies the style combo to the current terrain layer. */
+    void on_cmbLayerStyle_currentIndexChanged(int index);
+
+    /** @brief Applies the height spin box to the current terrain layer. */
+    void on_spinLayerHeight_valueChanged(double value);
+
+    /** @brief Applies the auto-sigma toggle to the current terrain layer. */
+    void on_chkLayerAutoSigma_toggled(bool checked);
+
+    /** @brief Applies the sigma spin box to the current terrain layer. */
+    void on_spinLayerSigma_valueChanged(double value);
+
+    /** @brief Applies the ridge-angle spin box to the current terrain layer. */
+    void on_spinLayerRidgeAngle_valueChanged(double value);
+
+    /** @brief Switches the terrain brush between layer and passage painting. */
+    void on_radTerrainTargetPass_toggled(bool checked);
+
+    /** @brief Toggles terrain erase mode. */
+    void on_chkTerrainErase_toggled(bool checked);
+
+    /** @brief Sets the terrain brush radius. */
+    void on_spinTerrainRadius_valueChanged(int value);
+
+    /** @brief Toggles horizontal terrain brush mirroring. */
+    void on_chkTerrainSymX_toggled(bool checked);
+
+    /** @brief Toggles vertical terrain brush mirroring. */
+    void on_chkTerrainSymY_toggled(bool checked);
+
+    /** @brief Clears every terrain layer mask. */
+    void on_btnTerrainClearLayers_clicked();
+
+    /** @brief Clears the terrain passage mask. */
+    void on_btnTerrainClearPass_clicked();
+
     /** @brief Opens the guard-variant picker for the selected building slot. */
     void on_btnAssignSlotGuards_clicked();
 
@@ -313,6 +358,16 @@ private:
      *        labels from the project.
      */
     void refreshResourceGroups();
+
+    /**
+     * @brief Rebuilds listTerrainLayers from the terrain model.
+     */
+    void refreshTerrainLayers();
+
+    /**
+     * @brief Pushes the current terrain layer's properties into the panel.
+     */
+    void syncTerrainLayerProps();
 
     /**
      * @brief Rebuilds listBuildingSlots and the count label from the project.

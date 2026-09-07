@@ -20,6 +20,7 @@
 #include "symmetrymodel.h"
 
 class DifficultyModel;
+class TerrainModel;
 
 /**
  * @brief In-memory model of a prebuild map's game objects.
@@ -87,6 +88,12 @@ public:
      * @return Non-owning pointer to the child DifficultyModel; never nullptr.
      */
     DifficultyModel *difficulty() const;
+
+    /**
+     * @brief The map's terrain (layers, passage mask, generation settings).
+     * @return Non-owning pointer to the child TerrainModel; never nullptr.
+     */
+    TerrainModel *terrain() const;
 
     /**
      * @brief Serialises the entire project to a JSON object.
@@ -532,6 +539,7 @@ private:
     QVector<StartPoint> m_startPoints;
     int m_nextStartPointId;
     DifficultyModel *m_difficulty;
+    TerrainModel *m_terrain;
     QVector<City> m_cities;
     int m_nextCityId;
     QVector<BuildingSlot> m_buildingSlots;

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.19)
 project(prebuild_map_editor LANGUAGES CXX)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets LinguistTools)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets LinguistTools)
 
 qt_standard_project_setup()
 
@@ -26,6 +26,11 @@ qt_add_library(prebuild_map_core STATIC
     core/defendercatalog.h
     core/difficultymodel.cpp
     core/difficultymodel.h
+    core/terrainstylecatalog.cpp
+    core/terrainstylecatalog.h
+    core/terrainlayer.h
+    core/terrainmodel.cpp
+    core/terrainmodel.h
     core/resourcepatch.h
     core/placementrule.h
     core/placementrulegenerator.cpp
@@ -36,7 +41,7 @@ qt_add_library(prebuild_map_core STATIC
     core/mapxmlwriter.h
 )
 
-target_link_libraries(prebuild_map_core PUBLIC Qt::Core)
+target_link_libraries(prebuild_map_core PUBLIC Qt::Core Qt::Gui)
 
 target_include_directories(prebuild_map_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -49,6 +54,8 @@ qt_add_executable(prebuild_map_editor
     mainwindow.ui
     mapcanvas.cpp
     mapcanvas.h
+    terraincanvas.cpp
+    terraincanvas.h
     defendervariantdialog.cpp
     defendervariantdialog.h
     defendervariantdialog.ui
@@ -112,4 +119,8 @@ if(BUILD_TESTING)
     qt_add_executable(tst_placementrulegenerator tests/tst_placementrulegenerator.cpp)
     target_link_libraries(tst_placementrulegenerator PRIVATE Qt::Test prebuild_map_core)
     add_test(NAME tst_placementrulegenerator COMMAND tst_placementrulegenerator)
+
+    qt_add_executable(tst_terrainmodel tests/tst_terrainmodel.cpp)
+    target_link_libraries(tst_terrainmodel PRIVATE Qt::Test prebuild_map_core)
+    add_test(NAME tst_terrainmodel COMMAND tst_terrainmodel)
 endif()
