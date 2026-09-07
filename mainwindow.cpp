@@ -85,6 +85,16 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
 
+    // Splitters: the canvas takes the slack, the tool panels keep their size.
+    ui->contentSplitter->setStretchFactor(0, 1);
+    ui->contentSplitter->setStretchFactor(1, 0);
+    ui->contentSplitter->setChildrenCollapsible(false);
+    ui->contentSplitter->setSizes({ 760, 300 });
+    ui->terrainSplitter->setStretchFactor(0, 1);
+    ui->terrainSplitter->setStretchFactor(1, 0);
+    ui->terrainSplitter->setChildrenCollapsible(false);
+    ui->terrainSplitter->setSizes({ 760, 320 });
+
     ui->mapView->setProject(m_project);
     m_project->setMapSize(ui->spinMapSize->value());
 
@@ -190,8 +200,12 @@ MainWindow::MainWindow(QWidget *parent)
     refreshMixedGroups();
 
     ui->terrainView->setProject(m_project);
-    for (const TerrainStyle &style : TerrainStyleCatalog::all()) {
-        ui->cmbLayerStyle->addItem(style.nameRu, style.id);
+    {
+        // Populate before the current-index slot can rewrite layer 0's style.
+        const QSignalBlocker styleBlocker(ui->cmbLayerStyle);
+        for (const TerrainStyle &style : TerrainStyleCatalog::all()) {
+            ui->cmbLayerStyle->addItem(style.nameRu, style.id);
+        }
     }
     connect(m_project->terrain(), &TerrainModel::changed, this, &MainWindow::refreshTerrainLayers);
     refreshTerrainLayers();

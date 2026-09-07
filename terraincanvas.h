@@ -6,6 +6,7 @@
 #ifndef TERRAINCANVAS_H
 #define TERRAINCANVAS_H
 
+#include <QSize>
 #include <QWidget>
 
 class MapProject;
@@ -43,6 +44,12 @@ public:
      * @param[in] project Project to display; ownership stays with the caller.
      */
     void setProject(MapProject *project);
+
+    /**
+     * @brief Preferred size — a large square so the splitter favours the canvas.
+     * @return The hint, in pixels.
+     */
+    QSize sizeHint() const override;
 
 public slots:
     /** @brief Selects what a stroke edits. @param[in] target Layer or passage. */

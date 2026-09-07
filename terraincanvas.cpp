@@ -47,6 +47,12 @@ TerrainCanvas::TerrainCanvas(QWidget *parent)
 {
     setMouseTracking(false);
     setMinimumSize(200, 200);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+}
+
+QSize TerrainCanvas::sizeHint() const
+{
+    return QSize(640, 640);
 }
 
 void TerrainCanvas::setProject(MapProject *project)
