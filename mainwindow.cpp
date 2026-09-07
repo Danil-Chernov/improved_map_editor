@@ -8,9 +8,12 @@
 
 #include <QAbstractButton>
 #include <QCheckBox>
+#include <QApplication>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QImage>
 #include <QInputDialog>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -21,6 +24,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSpinBox>
 #include <QStringList>
 #include <QTextStream>
 #include <QToolButton>
@@ -35,8 +39,10 @@
 #include "core/mapxmlwriter.h"
 #include "core/resourcepatch.h"
 #include "core/resourceslot.h"
+#include "core/terrainheightfield.h"
 #include "core/terrainmodel.h"
 #include "core/terrainstylecatalog.h"
+#include "core/tgawriter.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
 #include "defendervariantdialog.h"
@@ -190,6 +196,13 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_project->terrain(), &TerrainModel::changed, this, &MainWindow::refreshTerrainLayers);
     refreshTerrainLayers();
     syncTerrainLayerProps();
+    syncTerrainParams();
+    for (QDoubleSpinBox *spin : {ui->spinBaseSigma, ui->spinSlopeK, ui->spinRidgeStrength}) {
+        connect(spin, &QDoubleSpinBox::valueChanged, this, &MainWindow::applyTerrainParams);
+    }
+    connect(ui->spinMaxHeight, &QSpinBox::valueChanged, this, &MainWindow::applyTerrainParams);
+    connect(ui->chkWavyBorders, &QCheckBox::toggled, this, &MainWindow::applyTerrainParams);
+    connect(ui->chkGlobalNoise, &QCheckBox::toggled, this, &MainWindow::applyTerrainParams);
 
     for (int sz = ResourcePatch::kMinSize; sz <= ResourcePatch::kMaxSize; ++sz) {
         ui->cmbPlainResSize->addItem(QString::number(sz), sz);
@@ -1230,6 +1243,7 @@ void MainWindow::syncFromProject()
 
     onSymmetryControlsChanged();
     syncTerrainLayerProps();
+    syncTerrainParams();
 }
 
 void MainWindow::on_actionNewProject_triggered()
@@ -1493,6 +1507,60 @@ void MainWindow::on_btnTerrainClearLayers_clicked()
 void MainWindow::on_btnTerrainClearPass_clicked()
 {
     m_project->terrain()->clearPass();
+}
+
+void MainWindow::syncTerrainParams()
+{
+    const TerrainGenerationParams &p = m_project->terrain()->params();
+    const QList<QWidget *> guarded = { ui->spinBaseSigma, ui->spinSlopeK, ui->spinRidgeStrength,
+                                       ui->spinMaxHeight, ui->chkWavyBorders, ui->chkGlobalNoise };
+    for (QWidget *w : guarded) {
+        w->blockSignals(true);
+    }
+    ui->spinBaseSigma->setValue(p.baseSigma);
+    ui->spinSlopeK->setValue(p.slopeExpansionK);
+    ui->spinRidgeStrength->setValue(p.ridgeStrength);
+    ui->spinMaxHeight->setValue(p.maxHeight);
+    ui->chkWavyBorders->setChecked(p.wavyBorders);
+    ui->chkGlobalNoise->setChecked(p.globalNoise);
+    for (QWidget *w : guarded) {
+        w->blockSignals(false);
+    }
+}
+
+void MainWindow::applyTerrainParams()
+{
+    TerrainGenerationParams p;
+    p.baseSigma = ui->spinBaseSigma->value();
+    p.slopeExpansionK = ui->spinSlopeK->value();
+    p.ridgeStrength = ui->spinRidgeStrength->value();
+    p.maxHeight = ui->spinMaxHeight->value();
+    p.wavyBorders = ui->chkWavyBorders->isChecked();
+    p.globalNoise = ui->chkGlobalNoise->isChecked();
+    m_project->terrain()->setParams(p);
+}
+
+void MainWindow::on_btnGenerateTga_clicked()
+{
+    const QString path = QFileDialog::getSaveFileName(
+        this, tr("Сохранить карту высот"), QString(), tr("Targa (*.tga)"));
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const QImage heightfield =
+        TerrainHeightField::generate(*m_project->terrain(), m_project->mapSize());
+    const bool ok = TgaWriter::write32(path, heightfield);
+    QApplication::restoreOverrideCursor();
+
+    if (ok) {
+        statusBar()->showMessage(
+            tr("Карта высот сохранена: %1 (%2×%2)").arg(path).arg(heightfield.width()), 5000);
+    } else {
+        QMessageBox::warning(this, tr("Генерация TGA"),
+                             tr("Не удалось записать файл:\n%1").arg(path));
+    }
 }
 
 void MainWindow::updateUnusedStatusLabel()

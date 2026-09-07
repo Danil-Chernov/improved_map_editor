@@ -250,6 +250,12 @@ private slots:
     /** @brief Clears the terrain passage mask. */
     void on_btnTerrainClearPass_clicked();
 
+    /** @brief Applies the terrain generation parameter widgets to the model. */
+    void applyTerrainParams();
+
+    /** @brief Generates a heightfield and writes it to a chosen .tga file. */
+    void on_btnGenerateTga_clicked();
+
     /** @brief Opens the guard-variant picker for the selected building slot. */
     void on_btnAssignSlotGuards_clicked();
 
@@ -368,6 +374,11 @@ private:
      * @brief Pushes the current terrain layer's properties into the panel.
      */
     void syncTerrainLayerProps();
+
+    /**
+     * @brief Pushes the terrain generation parameters into their widgets.
+     */
+    void syncTerrainParams();
 
     /**
      * @brief Rebuilds listBuildingSlots and the count label from the project.

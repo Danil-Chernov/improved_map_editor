@@ -39,6 +39,10 @@ qt_add_library(prebuild_map_core STATIC
     core/timoniumtemplate.h
     core/mapxmlwriter.cpp
     core/mapxmlwriter.h
+    core/tgawriter.cpp
+    core/tgawriter.h
+    core/terrainheightfield.cpp
+    core/terrainheightfield.h
 )
 
 target_link_libraries(prebuild_map_core PUBLIC Qt::Core Qt::Gui)
@@ -123,4 +127,8 @@ if(BUILD_TESTING)
     qt_add_executable(tst_terrainmodel tests/tst_terrainmodel.cpp)
     target_link_libraries(tst_terrainmodel PRIVATE Qt::Test prebuild_map_core)
     add_test(NAME tst_terrainmodel COMMAND tst_terrainmodel)
+
+    qt_add_executable(tst_terrainheightfield tests/tst_terrainheightfield.cpp)
+    target_link_libraries(tst_terrainheightfield PRIVATE Qt::Test prebuild_map_core)
+    add_test(NAME tst_terrainheightfield COMMAND tst_terrainheightfield)
 endif()
