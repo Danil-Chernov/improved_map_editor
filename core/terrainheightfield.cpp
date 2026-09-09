@@ -647,7 +647,9 @@ QImage generate(const TerrainModel &terrain, int mapSize)
     };
 
     if (styleUsed("plain")) {
-        addStyleNoise(styleWeight("plain"), fbm(n, (80.0 / 24.0) * pxPerCell, 3, rng), 0.50f);
+        // MATLAB uses 0.50 here, but that makes "plain" roll more than a plain
+        // should (it is 25x the volcanic weight and 4x the mountain weight).
+        addStyleNoise(styleWeight("plain"), fbm(n, (80.0 / 24.0) * pxPerCell, 3, rng), 0.10f);
     }
     if (styleUsed("hill")) {
         Field hillN = fbm(n, (120.0 / 24.0) * pxPerCell, 3, rng);
