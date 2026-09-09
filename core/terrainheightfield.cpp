@@ -6,8 +6,10 @@
 #include "terrainheightfield.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include <QImage>
@@ -40,6 +42,35 @@ int clampi(int v, int lo, int hi)
 }
 
 /**
+ * @brief Cheap @c e^{-x} for @c x >= 0 via a linearly interpolated table.
+ *
+ * Used in the per-pixel dune inner loop, where the exact value is not needed —
+ * it only shapes procedural noise.
+ */
+float fastExpNeg(float x)
+{
+    constexpr int kSize = 256;
+    constexpr float kMax = 12.0f;
+    static const std::array<float, kSize + 1> table = [] {
+        std::array<float, kSize + 1> t{};
+        for (int i = 0; i <= kSize; ++i) {
+            t[i] = std::exp(-kMax * static_cast<float>(i) / kSize);
+        }
+        return t;
+    }();
+    if (x <= 0.0f) {
+        return 1.0f;
+    }
+    if (x >= kMax) {
+        return 0.0f;
+    }
+    const float f = x * (kSize / kMax);
+    const int i = static_cast<int>(f);
+    const float t = f - i;
+    return table[i] * (1.0f - t) + table[i + 1] * t;
+}
+
+/**
  * @brief In-place clamp-extended running-mean over one line.
  * @param[in,out] line The samples.
  * @param[in] radius Half window width; a zero radius is a no-op.
@@ -66,13 +97,31 @@ void boxBlurLine(std::vector<float> &line, int radius)
 }
 
 /**
- * @brief Approximates a Gaussian blur with three separable box passes.
+ * @brief Box-blur radius that, applied @p passes times, approximates a Gaussian
+ *        of the given sigma.
+ *
+ * @p passes boxes of full width @c w=2r+1 have variance @c passes*(w^2-1)/12;
+ * solving for @c w to match @c sigma^2 keeps the port's blur strength in line
+ * with the MATLAB @c imgaussfilt calls.
+ */
+int boxRadiusForGaussian(double sigma, int passes)
+{
+    if (sigma <= 0.0 || passes < 1) {
+        return 0;
+    }
+    const double w = std::sqrt(12.0 * sigma * sigma / passes + 1.0);
+    return std::max(0, static_cast<int>(std::lround((w - 1.0) / 2.0)));
+}
+
+/**
+ * @brief Approximates a Gaussian blur with @p passes separable box passes.
  * @param[in,out] field The field to blur.
  * @param[in] sigma Target Gaussian sigma in pixels.
+ * @param[in] passes Number of box passes (three is a close Gaussian).
  */
-void boxBlur(Field &field, double sigma, int passes = 2)
+void boxBlur(Field &field, double sigma, int passes = 3)
 {
-    const int radius = static_cast<int>(std::lround(sigma * 0.9));
+    const int radius = boxRadiusForGaussian(sigma, passes);
     if (radius < 1) {
         return;
     }
@@ -147,6 +196,20 @@ Field fbm(int n, double sigma0, int octaves, std::mt19937 &rng)
     return acc;
 }
 
+/** @brief Bilinear sample of @p f at (x, y), edge-clamped. */
+float sampleBilinear(const Field &f, float x, float y)
+{
+    const int x0 = clampi(static_cast<int>(std::floor(x)), 0, f.n - 1);
+    const int y0 = clampi(static_cast<int>(std::floor(y)), 0, f.n - 1);
+    const int x1 = std::min(x0 + 1, f.n - 1);
+    const int y1 = std::min(y0 + 1, f.n - 1);
+    const float fx = std::clamp(x - x0, 0.0f, 1.0f);
+    const float fy = std::clamp(y - y0, 0.0f, 1.0f);
+    const float top = f.at(x0, y0) * (1.0f - fx) + f.at(x1, y0) * fx;
+    const float bot = f.at(x0, y1) * (1.0f - fx) + f.at(x1, y1) * fx;
+    return top * (1.0f - fy) + bot * fy;
+}
+
 /**
  * @brief Rotates a field about its centre by @p angle (nearest sample, edge
  *        clamped). Nearest is enough — the input is noise and it is blurred
@@ -173,51 +236,254 @@ Field rotated(const Field &src, double angle)
 }
 
 /**
- * @brief Directional ridge noise: white noise blurred long-along-x / short-in-y,
- *        rotated once to @p angle, rectified and octave-summed. A fast stand-in
- *        for the MATLAB rotated-kernel convolution.
+ * @brief Directional ridge noise — a port of the MATLAB
+ *        @c generateDirectionalRidgeNoise.
+ *
+ * Per octave: white noise smoothed by an anisotropic Gaussian (sigma @c 2*sigma
+ * along the crest, @c sigma across it) oriented at @p angle, summed with halving
+ * weights. The summed field is then domain-warped by a low-frequency
+ * displacement of amplitude @p warpAmp and finally rectified with @c abs().
+ *
+ * @param[in] n Field edge.
+ * @param[in] sigma0 First-octave cross-crest sigma, in pixels.
+ * @param[in] warpAmp Domain-warp amplitude in pixels (0 disables the warp).
+ * @param[in] octaves Octave count.
+ * @param[in] angle Crest direction, in radians.
+ * @param[in,out] rng Generator.
+ * @return The ridge field, normalised to a peak of 1.
  */
-Field directionalRidge(int n, double sigma0, int octaves, double angle, std::mt19937 &rng)
+Field directionalRidge(int n, double sigma0, double warpAmp, int octaves, double angle,
+                       std::mt19937 &rng)
 {
+    // Sum the octaves axis-aligned (crest along x), then rotate the sum once —
+    // rotation is linear, so this matches rotating each octave separately.
     Field acc(n);
     std::vector<float> line(n);
     for (int oct = 1; oct <= octaves; ++oct) {
         const double sigma = sigma0 / oct;
+
         Field octave = whiteNoise(n, rng);
-
-        const int rAlong = std::max(1, static_cast<int>(std::lround(sigma * 2.0 * 0.9)));
-        const int rPerp = std::max(1, static_cast<int>(std::lround(sigma * 0.9)));
-        for (int y = 0; y < n; ++y) {
-            for (int x = 0; x < n; ++x) {
-                line[x] = octave.at(x, y);
+        const int rAlong = boxRadiusForGaussian(sigma * 2.0, 3);
+        const int rPerp = boxRadiusForGaussian(sigma, 3);
+        for (int pass = 0; pass < 3; ++pass) {
+            for (int y = 0; y < n; ++y) {
+                for (int x = 0; x < n; ++x) {
+                    line[x] = octave.at(x, y);
+                }
+                boxBlurLine(line, rAlong);
+                for (int x = 0; x < n; ++x) {
+                    octave.at(x, y) = line[x];
+                }
             }
-            boxBlurLine(line, rAlong);
-            boxBlurLine(line, rAlong);
             for (int x = 0; x < n; ++x) {
-                octave.at(x, y) = line[x];
+                for (int y = 0; y < n; ++y) {
+                    line[y] = octave.at(x, y);
+                }
+                boxBlurLine(line, rPerp);
+                for (int y = 0; y < n; ++y) {
+                    octave.at(x, y) = line[y];
+                }
             }
         }
-        for (int x = 0; x < n; ++x) {
-            for (int y = 0; y < n; ++y) {
-                line[y] = octave.at(x, y);
-            }
-            boxBlurLine(line, rPerp);
-            for (int y = 0; y < n; ++y) {
-                octave.at(x, y) = line[y];
-            }
-        }
 
-        octave = rotated(octave, angle);
         const float weight = std::pow(0.5f, oct - 1);
         for (size_t i = 0; i < acc.data.size(); ++i) {
-            acc.data[i] += std::fabs(octave.data[i]) * weight;
+            acc.data[i] += octave.data[i] * weight;
         }
+    }
+    acc = rotated(acc, angle);
+
+    if (warpAmp > 0.0) {
+        Field dispX = whiteNoise(n, rng);
+        Field dispY = whiteNoise(n, rng);
+        boxBlur(dispX, sigma0 / 2.0);
+        boxBlur(dispY, sigma0 / 2.0);
+        const double dm = std::max({ maxAbs(dispX), maxAbs(dispY), 1e-8 });
+        Field warped(n);
+        for (int y = 0; y < n; ++y) {
+            for (int x = 0; x < n; ++x) {
+                const float sx = x + static_cast<float>(dispX.at(x, y) / dm * warpAmp);
+                const float sy = y + static_cast<float>(dispY.at(x, y) / dm * warpAmp);
+                warped.at(x, y) = sampleBilinear(acc, sx, sy);
+            }
+        }
+        acc.data.swap(warped.data);
+    }
+
+    for (float &v : acc.data) {
+        v = std::fabs(v);
     }
     const double m = maxAbs(acc) + 1e-8;
     for (float &v : acc.data) {
         v = static_cast<float>(v / m);
     }
     return acc;
+}
+
+/**
+ * @brief Bridson Poisson-disc sampling — a port of the MATLAB @c poissonDisk.
+ * @param[in] n Square domain edge, in pixels.
+ * @param[in] radius Minimum spacing between samples, in pixels.
+ * @param[in,out] rng Generator.
+ * @return The sample points.
+ */
+std::vector<std::pair<float, float>> poissonDisk(int n, double radius, std::mt19937 &rng)
+{
+    std::vector<std::pair<float, float>> pts;
+    if (radius < 1.0) {
+        return pts;
+    }
+    std::uniform_real_distribution<float> u01(0.0f, 1.0f);
+
+    const double cellSize = radius / std::sqrt(2.0);
+    const int cols = static_cast<int>(std::ceil(n / cellSize)) + 1;
+    const int rows = static_cast<int>(std::ceil(n / cellSize)) + 1;
+    std::vector<int> grid(static_cast<size_t>(rows) * cols, -1);
+    std::vector<int> active;
+
+    auto addPoint = [&](float x, float y) {
+        const int idx = static_cast<int>(pts.size());
+        pts.emplace_back(x, y);
+        active.push_back(idx);
+        const int col = static_cast<int>(x / cellSize);
+        const int row = static_cast<int>(y / cellSize);
+        grid[static_cast<size_t>(row) * cols + col] = idx;
+    };
+
+    addPoint(u01(rng) * n, u01(rng) * n);
+
+    const int maxAttempts = 30;
+    while (!active.empty()) {
+        const int ai = static_cast<int>(u01(rng) * active.size()) % static_cast<int>(active.size());
+        const auto [px, py] = pts[active[ai]];
+        bool found = false;
+        for (int attempt = 0; attempt < maxAttempts && !found; ++attempt) {
+            const double a = 2.0 * M_PI * u01(rng);
+            const double rr = radius * (1.0 + u01(rng));
+            const float nx = px + static_cast<float>(rr * std::cos(a));
+            const float ny = py + static_cast<float>(rr * std::sin(a));
+            if (nx < 0.0f || nx >= n || ny < 0.0f || ny >= n) {
+                continue;
+            }
+            const int col = static_cast<int>(nx / cellSize);
+            const int row = static_cast<int>(ny / cellSize);
+            bool ok = true;
+            for (int i = std::max(0, row - 2); i <= std::min(rows - 1, row + 2) && ok; ++i) {
+                for (int j = std::max(0, col - 2); j <= std::min(cols - 1, col + 2) && ok; ++j) {
+                    const int other = grid[static_cast<size_t>(i) * cols + j];
+                    if (other >= 0) {
+                        const float dx = nx - pts[other].first;
+                        const float dy = ny - pts[other].second;
+                        if (std::sqrt(dx * dx + dy * dy) < radius) {
+                            ok = false;
+                        }
+                    }
+                }
+            }
+            if (ok) {
+                addPoint(nx, ny);
+                found = true;
+            }
+        }
+        if (!found) {
+            active.erase(active.begin() + ai);
+        }
+    }
+    return pts;
+}
+
+/**
+ * @brief Scattered elongated dune crests — a port of the MATLAB
+ *        @c generateDesertRidgeNoise.
+ *
+ * Poisson-disc scattered crests, each an elongated sine-warped ridge with a
+ * Gaussian length falloff and an asymmetric width profile, accumulated and then
+ * soft-clipped to @p amplitude.
+ *
+ * @param[in] n Field edge.
+ * @param[in] minDist Minimum crest spacing, in pixels.
+ * @param[in] maxPoints Hard cap on the number of crests.
+ * @param[in] minLen,maxLen Crest length range, in pixels.
+ * @param[in] minWid,maxWid Crest width range, in pixels.
+ * @param[in] amplitude Peak crest height (0..1 terrain units).
+ * @param[in] baseAngleDeg Nominal crest direction, in degrees.
+ * @param[in] angleDeviationDeg Per-crest random angle spread, in degrees.
+ * @param[in,out] rng Generator.
+ * @return The dune field, values within [-amplitude, amplitude].
+ */
+Field desertRidgeNoise(int n, double minDist, int maxPoints, double minLen, double maxLen,
+                       double minWid, double maxWid, float amplitude, double baseAngleDeg,
+                       double angleDeviationDeg, std::mt19937 &rng)
+{
+    Field noise(n);
+    if (amplitude <= 0.0f) {
+        return noise;
+    }
+
+    std::vector<std::pair<float, float>> points = poissonDisk(n, minDist, rng);
+    if (static_cast<int>(points.size()) > maxPoints && maxPoints > 0) {
+        std::shuffle(points.begin(), points.end(), rng);
+        points.resize(maxPoints);
+    }
+
+    std::uniform_real_distribution<float> u01(0.0f, 1.0f);
+    const float modAmp = amplitude * 0.35f;
+
+    for (const auto &[cx, cy] : points) {
+        const float L = static_cast<float>(minLen + u01(rng) * (maxLen - minLen));
+        const float W = static_cast<float>(minWid + u01(rng) * (maxWid - minWid));
+
+        const double angleDev = (u01(rng) * 2.0 - 1.0) * angleDeviationDeg;
+        const double angleRad = (baseAngleDeg + angleDev) * M_PI / 180.0;
+        const float cosA = static_cast<float>(std::cos(angleRad));
+        const float sinA = static_cast<float>(std::sin(angleRad));
+
+        const float lambda = L * (0.6f + 0.4f * u01(rng));
+        const float aSin = W * (0.01f + 0.05f * u01(rng));
+        const float lambdaMod = L * (0.8f + 0.4f * u01(rng));
+        const float phase = u01(rng) * 2.0f * static_cast<float>(M_PI);
+        const float baseAmp = amplitude * (0.8f + 0.4f * u01(rng));
+
+        const float invGentle = 1.0f / (W * 0.4f);
+        const float invSteep = 1.0f / (W * 0.3f);
+        const float invLenVar = 1.0f / (2.0f * (L * 0.5f) * (L * 0.5f));
+        const float kTwoPi = 2.0f * static_cast<float>(M_PI);
+        const float wLambda = kTwoPi / lambda;
+        const float wLambdaMod = kTwoPi / lambdaMod;
+
+        // Only the neighbourhood of the crest contributes meaningfully. The
+        // length falloff dies past ~1.7 L; the width past ~4 W.
+        const int margin = static_cast<int>(std::ceil(1.7f * L + 4.0f * W)) + 2;
+        const int x0 = clampi(static_cast<int>(cx) - margin, 0, n - 1);
+        const int x1 = clampi(static_cast<int>(cx) + margin, 0, n - 1);
+        const int y0 = clampi(static_cast<int>(cy) - margin, 0, n - 1);
+        const int y1 = clampi(static_cast<int>(cy) + margin, 0, n - 1);
+
+        for (int y = y0; y <= y1; ++y) {
+            // u and vPerp are affine in x, so step them along the scanline.
+            float u = (x0 - cx) * cosA + (y - cy) * sinA;
+            float vPerp = -(x0 - cx) * sinA + (y - cy) * cosA;
+            for (int x = x0; x <= x1; ++x, u += cosA, vPerp -= sinA) {
+                const float vCenter = aSin * std::sin(wLambda * u);
+                const float vCurved = vPerp - vCenter;
+
+                const float widthProfile = vCurved >= 0.0f ? fastExpNeg(vCurved * invGentle)
+                                                           : fastExpNeg(-vCurved * invSteep);
+                const float lengthProfile = fastExpNeg(u * u * invLenVar);
+                if (widthProfile * lengthProfile < 1e-4f) {
+                    continue;
+                }
+                const float heightMap = baseAmp + modAmp * std::cos(wLambdaMod * u + phase);
+
+                noise.at(x, y) += heightMap * widthProfile * lengthProfile;
+            }
+        }
+    }
+
+    for (float &v : noise.data) {
+        v = amplitude * std::tanh(v / amplitude);
+    }
+    return noise;
 }
 
 /**
@@ -363,11 +629,11 @@ QImage generate(const TerrainModel &terrain, int mapSize)
         }
         return w;
     };
-    // First ridge angle set on a layer of the given style, in radians.
-    auto styleAngle = [&](const char *styleId) {
+    // First ridge angle set on a layer of the given style, in degrees.
+    auto styleAngleDeg = [&](const char *styleId) {
         for (const TerrainLayer &layer : layers) {
             if (layer.style == QLatin1String(styleId)) {
-                return layer.ridgeAngle * M_PI / 180.0;
+                return layer.ridgeAngle;
             }
         }
         return 0.0;
@@ -391,11 +657,14 @@ QImage generate(const TerrainModel &terrain, int mapSize)
         }
         addStyleNoise(styleWeight("hill"), hillN, 1.0f);
     }
+    const double ridgeSigma = (50.0 / 24.0) * pxPerCell;
+    const double ridgeWarp = (10.0 / 24.0) * pxPerCell;
+
     if (styleUsed("mountain")) {
         Field mountN(n);
-        for (int d = 0; d < 3; ++d) {
+        for (int d = 0; d < 5; ++d) {
             const double a = QRandomGenerator::global()->generateDouble() * M_PI;
-            Field r = directionalRidge(n, (50.0 / 24.0) * pxPerCell, 3, a, rng);
+            Field r = directionalRidge(n, ridgeSigma, ridgeWarp, 4, a, rng);
             for (size_t k = 0; k < mountN.data.size(); ++k) {
                 mountN.data[k] += r.data[k];
             }
@@ -412,13 +681,23 @@ QImage generate(const TerrainModel &terrain, int mapSize)
     if (styleUsed("volcanic")) {
         addStyleNoise(styleWeight("volcanic"), fbm(n, (30.0 / 24.0) * pxPerCell, 3, rng), 0.02f);
     }
+    // Desert dunes: crest length/width are in game cells (10-16 x 5-8), spacing
+    // 4 cells (desert) / 8 cells (desert_ridge), point counts scaled by area.
+    const int desertMaxPoints = std::max(1, static_cast<int>(std::lround(
+                                                std::pow(mapSize / 64.0, 2.0) * 60.0)));
+    const int ridgeMaxPoints = std::max(1, static_cast<int>(std::lround(
+                                               std::pow(mapSize / 64.0, 2.0) * 30.0)));
     if (styleUsed("desert")) {
-        Field d = directionalRidge(n, (80.0 / 24.0) * pxPerCell, 3, styleAngle("desert"), rng);
-        addStyleNoise(styleWeight("desert"), d, 0.06f);
+        Field d = desertRidgeNoise(n, 4.0 * pxPerCell, desertMaxPoints, 10.0 * pxPerCell,
+                                   16.0 * pxPerCell, 5.0 * pxPerCell, 8.0 * pxPerCell, 0.06f,
+                                   styleAngleDeg("desert"), 5.0, rng);
+        addStyleNoise(styleWeight("desert"), d, 1.0f);
     }
     if (styleUsed("desert_ridge")) {
-        Field d = directionalRidge(n, (50.0 / 24.0) * pxPerCell, 3, styleAngle("desert_ridge"), rng);
-        addStyleNoise(styleWeight("desert_ridge"), d, 0.30f);
+        Field d = desertRidgeNoise(n, 8.0 * pxPerCell, ridgeMaxPoints, 10.0 * pxPerCell,
+                                   16.0 * pxPerCell, 5.0 * pxPerCell, 8.0 * pxPerCell, 0.30f,
+                                   styleAngleDeg("desert_ridge"), 3.0, rng);
+        addStyleNoise(styleWeight("desert_ridge"), d, 1.0f);
     }
     for (size_t k = 0; k < styleNoise.data.size(); ++k) {
         styleNoise.data[k] *= (1.0f - superflat.data[k]);
@@ -460,9 +739,9 @@ QImage generate(const TerrainModel &terrain, int mapSize)
     Field slope = slopeMagnitude(baseHeight);
     Field slopeRidge(n);
     if (hasRelief) {
-        for (int d = 0; d < 3; ++d) {
+        for (int d = 0; d < 4; ++d) {
             const double a = QRandomGenerator::global()->generateDouble() * M_PI;
-            Field r = directionalRidge(n, (50.0 / 24.0) * pxPerCell * 0.8, 3, a, rng);
+            Field r = directionalRidge(n, ridgeSigma * 0.8, ridgeWarp * 0.8, 3, a, rng);
             for (size_t k = 0; k < slopeRidge.data.size(); ++k) {
                 slopeRidge.data[k] += r.data[k];
             }

@@ -5,6 +5,8 @@
 
 #include <QtTest/QtTest>
 
+#include <cmath>
+
 #include <QByteArray>
 #include <QFile>
 #include <QImage>
@@ -33,7 +35,48 @@ private slots:
 
     /** @brief write32() produces a readable 32-bit Targa of the right size. */
     void tgaRoundTrip();
+
+    /**
+     * @brief A desert_ridge layer adds real relief — its height spread clearly
+     *        exceeds a plain layer of the same target height (guards against the
+     *        dune noise collapsing to a negligible amplitude).
+     */
+    void desertRidgeHasRelief();
 };
+
+namespace {
+
+/** @brief Population standard deviation of a centred square window of an image. */
+double windowStdDev(const QImage &image, int frac)
+{
+    const int lo = image.width() / frac;
+    const int hi = image.width() - lo;
+    double sum = 0.0;
+    double sumSq = 0.0;
+    int count = 0;
+    for (int y = lo; y < hi; y += 3) {
+        const uchar *row = image.constScanLine(y);
+        for (int x = lo; x < hi; x += 3) {
+            sum += row[x];
+            sumSq += double(row[x]) * row[x];
+            ++count;
+        }
+    }
+    const double mean = sum / count;
+    return std::sqrt(sumSq / count - mean * mean);
+}
+
+QImage renderStyle(const QString &style, double angle)
+{
+    TerrainModel terrain;
+    terrain.setLayerHeight(0, 0.5);
+    terrain.setLayerStyle(0, style);
+    terrain.setLayerRidgeAngle(0, angle);
+    terrain.brushLayer(0, QPointF(128, 128), 170, false, false, false);
+    return TerrainHeightField::generate(terrain, 48);
+}
+
+}  // namespace
 
 void TestTerrainHeightField::rasterSizeFormula()
 {
@@ -111,6 +154,17 @@ void TestTerrainHeightField::tgaRoundTrip()
     const int darkOffset = 18 + (11 * 24 + 3) * 4;
     QCOMPARE(u8(darkOffset + 0), 10);
     QCOMPARE(u8(darkOffset + 2), 10);
+}
+
+void TestTerrainHeightField::desertRidgeHasRelief()
+{
+    const double plainSpread = windowStdDev(renderStyle(QStringLiteral("plain"), 0.0), 4);
+    const double duneSpread = windowStdDev(renderStyle(QStringLiteral("desert_ridge"), 30.0), 4);
+
+    QVERIFY2(duneSpread > plainSpread * 1.5,
+             qPrintable(QStringLiteral("plain %1 vs desert_ridge %2")
+                            .arg(plainSpread)
+                            .arg(duneSpread)));
 }
 
 QTEST_MAIN(TestTerrainHeightField)
