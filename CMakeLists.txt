@@ -131,4 +131,12 @@ if(BUILD_TESTING)
     qt_add_executable(tst_terrainheightfield tests/tst_terrainheightfield.cpp)
     target_link_libraries(tst_terrainheightfield PRIVATE Qt::Test prebuild_map_core)
     add_test(NAME tst_terrainheightfield COMMAND tst_terrainheightfield)
+
+    qt_add_executable(tst_terraincanvas
+        tests/tst_terraincanvas.cpp
+        terraincanvas.cpp
+        terraincanvas.h
+    )
+    target_link_libraries(tst_terraincanvas PRIVATE Qt::Test Qt::Widgets prebuild_map_core)
+    add_test(NAME tst_terraincanvas COMMAND tst_terraincanvas)
 endif()

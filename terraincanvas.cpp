@@ -5,11 +5,9 @@
 
 #include "terraincanvas.h"
 
-#include <QBitmap>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
-#include <QRegion>
 
 #include "core/building.h"
 #include "core/city.h"
@@ -24,13 +22,29 @@ namespace {
 constexpr int kMinimap = TerrainModel::kMinimapSize;
 
 /**
- * @brief A clip region covering the non-zero pixels of a Grayscale8 mask.
- * @param[in] mask The mask image.
- * @return The region, in minimap pixels.
+ * @brief Turns a coverage mask into a flat colour with per-pixel alpha.
+ * @param[in] mask A Grayscale8 mask; the grey value becomes the coverage.
+ * @param[in] colour The fill colour.
+ * @return An ARGB image, @p colour where the mask is painted and transparent
+ *         where it is not.
  */
-QRegion maskRegion(const QImage &mask)
+QImage tintedMask(const QImage &mask, const QColor &colour)
 {
-    return QRegion(QBitmap::fromImage(mask.convertToFormat(QImage::Format_Mono)));
+    const QImage src = mask.convertToFormat(QImage::Format_Grayscale8);
+    QImage out(src.size(), QImage::Format_ARGB32_Premultiplied);
+
+    const int r = colour.red();
+    const int g = colour.green();
+    const int b = colour.blue();
+    for (int y = 0; y < src.height(); ++y) {
+        const uchar *in = src.constScanLine(y);
+        QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
+        for (int x = 0; x < src.width(); ++x) {
+            const int a = in[x];  // grey level == coverage == alpha
+            dst[x] = qRgba(r * a / 255, g * a / 255, b * a / 255, a);
+        }
+    }
+    return out;
 }
 
 }  // namespace
@@ -139,16 +153,13 @@ void TerrainCanvas::paintEvent(QPaintEvent *)
             const double alpha =
                 (i == m_terrain->currentLayer() && m_target == PaintTarget::Layer) ? 1.0 : 0.4;
             mp.setOpacity(alpha);
-            mp.setClipRegion(maskRegion(layers.at(i).mask));
-            mp.fillRect(minimap.rect(), TerrainStyleCatalog::colorFor(layers.at(i).style));
-            mp.setClipping(false);
+            mp.drawImage(0, 0, tintedMask(layers.at(i).mask,
+                                          TerrainStyleCatalog::colorFor(layers.at(i).style)));
         }
 
         const double passAlpha = m_target == PaintTarget::Pass ? 0.75 : 0.35;
         mp.setOpacity(passAlpha);
-        mp.setClipRegion(maskRegion(m_terrain->passMask()));
-        mp.fillRect(minimap.rect(), QColor(77, 179, 255));
-        mp.setClipping(false);
+        mp.drawImage(0, 0, tintedMask(m_terrain->passMask(), QColor(77, 179, 255)));
         mp.setOpacity(1.0);
     }
     widgetPainter.drawImage(fit, minimap);
