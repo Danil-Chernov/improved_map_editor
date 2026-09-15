@@ -20,6 +20,21 @@
 
 namespace {
 
+/**
+ * @brief Floor for a blurred-mask coverage sum before dividing by it.
+ *
+ * A weighted average `sum(mask_i * value_i) / sum(mask_i)` is only reliable
+ * once the denominator represents genuine coverage; far out in a Gaussian
+ * blur's tail, both sides of that ratio are dominated by the box blur's
+ * running-sum floating-point error rather than signal, and flooring the
+ * denominator at a near-zero epsilon (enough only to avoid a literal
+ * division by zero) lets that noise blow up into a multi-level cliff right
+ * at the edge of a painted area. Flooring at a value that actually means
+ * "meaningful coverage" instead makes the ratio fall smoothly to zero as
+ * true coverage does, with no such cliff.
+ */
+constexpr float kMinMeaningfulWeight = 0.02f;
+
 /** @brief A square single-precision scalar field. */
 struct Field
 {
@@ -573,7 +588,11 @@ std::vector<Field> wavyBorderMasks(const QVector<TerrainLayer> &layers, bool ena
         }
     }
     for (float &v : sumWPre.data) {
-        v = std::max(v, 1e-6f);
+        // A floor near zero (rather than a genuinely "meaningful coverage"
+        // floor) lets the box blur's running-sum floating-point noise in the
+        // far tail of a mask dominate the ratio below — see the identical fix
+        // on the main sumW for the full story.
+        v = std::max(v, kMinMeaningfulWeight);
     }
 
     Field reliefPre(kMini);
@@ -699,18 +718,11 @@ QImage generate(const TerrainModel &terrain, int mapSize)
         maskBlur.push_back(std::move(m));
     }
     for (float &v : sumW.data) {
-        v = std::max(v, 1e-6f);
+        v = std::max(v, kMinMeaningfulWeight);
     }
 
     Field baseHeight(n);
     Field superflat(n);
-    // Highest layer height actually present at each pixel (weight > 2%), used
-    // later to keep boundary ridges from cresting far above the taller side of
-    // a transition. -1 means "no layer here", resolved to "no cap" below.
-    Field maxLayerHeight(n);
-    for (float &v : maxLayerHeight.data) {
-        v = -1.0f;
-    }
     for (int i = 0; i < numLayers; ++i) {
         const float h = static_cast<float>(layers.at(i).height);
         const bool isSuperflat = layers.at(i).style == QLatin1String("superflat");
@@ -720,16 +732,10 @@ QImage generate(const TerrainModel &terrain, int mapSize)
             if (isSuperflat) {
                 superflat.data[k] = std::min(1.0f, superflat.data[k] + w);
             }
-            if (w > 0.02f) {
-                maxLayerHeight.data[k] = std::max(maxLayerHeight.data[k], h);
-            }
         }
     }
     for (size_t k = 0; k < baseHeight.data.size(); ++k) {
         baseHeight.data[k] /= sumW.data[k];
-        if (maxLayerHeight.data[k] < 0.0f) {
-            maxLayerHeight.data[k] = 1.0f;
-        }
     }
 
     if (params.globalNoise) {
@@ -845,22 +851,45 @@ QImage generate(const TerrainModel &terrain, int mapSize)
     }
 
     // Relief: pairwise weighted height contrast between differing layers.
+    // Alongside it, accumulate a relief-weighted "which of the pair is
+    // taller" signal (ceilingRaw) using the exact same wi*wj*diff weights —
+    // it is a ratio of two sums with no threshold of its own, so it stays
+    // defined and continuous everywhere relief is nonzero, and naturally
+    // fades together with relief at the edges of a boundary's influence
+    // instead of snapping to a fallback. (A hard "does this layer's weight
+    // exceed X%" cutoff here previously produced a real, if small, step in
+    // the ridge ceiling — and hence in the final height — right at that
+    // threshold, wherever a fading layer's contribution was still nonzero
+    // past the cutoff.)
     Field relief(n);
+    Field ceilingRaw(n);
     bool hasRelief = false;
     for (int i = 0; i < numLayers; ++i) {
         for (int j = i + 1; j < numLayers; ++j) {
-            const float diff =
-                static_cast<float>(std::fabs(layers.at(i).height - layers.at(j).height));
+            const float hi = static_cast<float>(layers.at(i).height);
+            const float hj = static_cast<float>(layers.at(j).height);
+            const float diff = std::fabs(hi - hj);
             if (diff < 1e-4f) {
                 continue;
             }
             hasRelief = true;
+            const float pairMax = std::max(hi, hj);
             for (size_t k = 0; k < relief.data.size(); ++k) {
                 const float wi = maskBlur[i].data[k] / sumW.data[k];
                 const float wj = maskBlur[j].data[k] / sumW.data[k];
-                relief.data[k] += wi * wj * diff;
+                const float contribution = wi * wj * diff;
+                relief.data[k] += contribution;
+                ceilingRaw.data[k] += contribution * pairMax;
             }
         }
+    }
+    // Ceiling for the boundary ridge: the relief-weighted taller-layer height
+    // where any pair of layers actually blends here, baseHeight (a no-op,
+    // since slopeNoise is gated to ~0 there anyway) everywhere else.
+    Field maxLayerHeight(n);
+    for (size_t k = 0; k < maxLayerHeight.data.size(); ++k) {
+        maxLayerHeight.data[k] =
+            relief.data[k] > 1e-6f ? ceilingRaw.data[k] / relief.data[k] : baseHeight.data[k];
     }
     if (hasRelief) {
         const double m = maxAbs(relief) + 1e-8;

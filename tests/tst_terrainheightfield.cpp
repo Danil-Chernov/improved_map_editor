@@ -58,6 +58,17 @@ private slots:
      *        climbing into the upper layer.
      */
     void layerBoundaryDoesNotOvershoot();
+
+    /**
+     * @brief No single adjacent-pixel step anywhere is a cliff. Guards the
+     *        boundary-ridge ceiling: it used to switch, at a hard 2%-weight
+     *        cutoff, between "the taller layer's height" and "no cap" — a
+     *        real step in the ceiling (and hence in the final height)
+     *        wherever a fading layer's relief contribution was still
+     *        nonzero past that cutoff. The fix makes the ceiling a
+     *        threshold-free ratio that fades together with relief itself.
+     */
+    void noSinglePixelCliff();
 };
 
 namespace {
@@ -253,6 +264,53 @@ void TestTerrainHeightField::layerBoundaryDoesNotOvershoot()
     // 0.8 layer height + the 0.10 boundary-overshoot allowance, plus a little
     // slack for the final light blur and the working-res -> export upscale.
     QVERIFY2(peak < 0.94, qPrintable(QStringLiteral("peak height %1").arg(peak)));
+}
+
+void TestTerrainHeightField::noSinglePixelCliff()
+{
+    TerrainModel terrain;
+    terrain.setLayerHeight(0, 0.15);
+    terrain.setLayerStyle(0, QStringLiteral("plain"));
+    const int hi = terrain.addLayer();
+    terrain.setLayerStyle(hi, QStringLiteral("plain"));
+    terrain.setLayerHeight(hi, 0.85);
+
+    terrain.setCurrentLayer(0);
+    terrain.brushLayer(0, QPointF(90, 128), 90, false, false, false);
+    terrain.brushLayer(hi, QPointF(170, 128), 90, false, false, false);
+
+    const QImage image = TerrainHeightField::generate(terrain, 64);
+
+    int maxStep = 0;
+    int atX = -1, atY = -1;
+    for (int y = 0; y < image.height(); ++y) {
+        const uchar *row = image.constScanLine(y);
+        const uchar *prevRow = y > 0 ? image.constScanLine(y - 1) : nullptr;
+        for (int x = 1; x < image.width(); ++x) {
+            const int dh = qAbs(int(row[x]) - int(row[x - 1]));
+            if (dh > maxStep) {
+                maxStep = dh;
+                atX = x;
+                atY = y;
+            }
+            if (prevRow) {
+                const int dv = qAbs(int(row[x]) - int(prevRow[x]));
+                if (dv > maxStep) {
+                    maxStep = dv;
+                    atX = x;
+                    atY = y;
+                }
+            }
+        }
+    }
+    // A smooth Gaussian-blurred boundary or ridge texture never takes more
+    // than a few grey levels between adjacent pixels; the bug this guards
+    // produced single-pixel steps of ~70-plus (a ~28% jump) at the outer
+    // edge of a painted area.
+    QVERIFY2(maxStep < 25, qPrintable(QStringLiteral("max adjacent-pixel step %1 at (%2, %3)")
+                                          .arg(maxStep)
+                                          .arg(atX)
+                                          .arg(atY)));
 }
 
 QTEST_MAIN(TestTerrainHeightField)
