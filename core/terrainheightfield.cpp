@@ -210,6 +210,22 @@ float sampleBilinear(const Field &f, float x, float y)
     return top * (1.0f - fy) + bot * fy;
 }
 
+/** @brief Bilinear resize of a (square) field to a new resolution. */
+Field resizeField(const Field &src, int newN)
+{
+    if (src.n == newN) {
+        return src;
+    }
+    Field out(newN);
+    const float scale = static_cast<float>(src.n - 1) / static_cast<float>(std::max(1, newN - 1));
+    for (int y = 0; y < newN; ++y) {
+        for (int x = 0; x < newN; ++x) {
+            out.at(x, y) = sampleBilinear(src, x * scale, y * scale);
+        }
+    }
+    return out;
+}
+
 /**
  * @brief Rotates a field about its centre by @p angle (nearest sample, edge
  *        clamped). Nearest is enough — the input is noise and it is blurred
@@ -504,6 +520,105 @@ Field maskField(const QImage &mask, int n)
 }
 
 /**
+ * @brief Warps each layer's coverage mask along a low-frequency displacement
+ *        field before the main blur — a port of MATLAB's @c borderNoise step.
+ *
+ * The displacement is strongest where two differently-tall layers meet (a
+ * quick low-res relief estimate gates it), so a razor-straight brushed edge
+ * on a plain becomes an organic, wiggly coastline where it actually forms a
+ * boundary, while an isolated layer's edge is left alone.
+ *
+ * @param[in] layers The terrain layers (masks read at their native
+ *            TerrainModel::kMinimapSize resolution).
+ * @param[in] enabled When false, the raw masks are returned unchanged.
+ * @param[in,out] rng Generator.
+ * @return One mask per layer, at TerrainModel::kMinimapSize.
+ */
+std::vector<Field> wavyBorderMasks(const QVector<TerrainLayer> &layers, bool enabled,
+                                   std::mt19937 &rng)
+{
+    const int kMini = TerrainModel::kMinimapSize;
+    const int numLayers = layers.size();
+
+    std::vector<Field> raw;
+    raw.reserve(numLayers);
+    for (const TerrainLayer &layer : layers) {
+        raw.push_back(maskField(layer.mask, kMini));
+    }
+    if (!enabled) {
+        return raw;
+    }
+
+    bool anyDiff = false;
+    for (int i = 0; i < numLayers && !anyDiff; ++i) {
+        for (int j = i + 1; j < numLayers; ++j) {
+            if (std::fabs(layers.at(i).height - layers.at(j).height) > 1e-4) {
+                anyDiff = true;
+                break;
+            }
+        }
+    }
+    if (!anyDiff) {
+        return raw;
+    }
+
+    std::vector<Field> blurredPre = raw;
+    for (Field &f : blurredPre) {
+        boxBlur(f, 5.0);
+    }
+    Field sumWPre(kMini);
+    for (const Field &f : blurredPre) {
+        for (size_t k = 0; k < sumWPre.data.size(); ++k) {
+            sumWPre.data[k] += f.data[k];
+        }
+    }
+    for (float &v : sumWPre.data) {
+        v = std::max(v, 1e-6f);
+    }
+
+    Field reliefPre(kMini);
+    for (int i = 0; i < numLayers; ++i) {
+        for (int j = i + 1; j < numLayers; ++j) {
+            const float diff =
+                static_cast<float>(std::fabs(layers.at(i).height - layers.at(j).height));
+            if (diff < 1e-4f) {
+                continue;
+            }
+            for (size_t k = 0; k < reliefPre.data.size(); ++k) {
+                const float wi = blurredPre[i].data[k] / sumWPre.data[k];
+                const float wj = blurredPre[j].data[k] / sumWPre.data[k];
+                reliefPre.data[k] += wi * wj * diff;
+            }
+        }
+    }
+    const double reliefMax = maxAbs(reliefPre) + 1e-8;
+    for (float &v : reliefPre.data) {
+        v = static_cast<float>(v / reliefMax);
+    }
+
+    const Field noiseX = fbm(kMini, 10.0, 3, rng);
+    const Field noiseY = fbm(kMini, 10.0, 3, rng);
+    constexpr float kWarpScale = 35.0f;
+
+    std::vector<Field> warped;
+    warped.reserve(numLayers);
+    for (int i = 0; i < numLayers; ++i) {
+        Field out(kMini);
+        for (int y = 0; y < kMini; ++y) {
+            for (int x = 0; x < kMini; ++x) {
+                const float dx = noiseX.at(x, y) * reliefPre.at(x, y) * kWarpScale;
+                const float dy = noiseY.at(x, y) * reliefPre.at(x, y) * kWarpScale;
+                const float sx = std::clamp(x + dx, 0.0f, static_cast<float>(kMini - 1));
+                const float sy = std::clamp(y + dy, 0.0f, static_cast<float>(kMini - 1));
+                out.at(x, y) = sampleBilinear(raw[i], sx, sy) > 0.5f ? 1.0f : 0.0f;
+            }
+        }
+        warped.push_back(std::move(out));
+    }
+    return warped;
+}
+
+/**
  * @brief Normalised gradient magnitude of @p h.
  */
 Field slopeMagnitude(const Field &h)
@@ -554,6 +669,10 @@ QImage generate(const TerrainModel &terrain, int mapSize)
     const QVector<TerrainLayer> &layers = terrain.layers();
     const int numLayers = layers.size();
 
+    // Wavy borders (optional): warp the masks at their native resolution
+    // before anything else touches them.
+    const std::vector<Field> mask256 = wavyBorderMasks(layers, params.wavyBorders, rng);
+
     // Blur each layer's coverage mask; combine into a weight sum and base height.
     std::vector<Field> maskBlur;
     maskBlur.reserve(numLayers);
@@ -572,7 +691,7 @@ QImage generate(const TerrainModel &terrain, int mapSize)
                                           * resScale)
                 : std::max(0.0, layers.at(i).sigma * resScale);
 
-        Field m = maskField(layers.at(i).mask, n);
+        Field m = resizeField(mask256[i], n);
         boxBlur(m, sigma);
         for (size_t k = 0; k < sumW.data.size(); ++k) {
             sumW.data[k] += m.data[k];
@@ -585,6 +704,13 @@ QImage generate(const TerrainModel &terrain, int mapSize)
 
     Field baseHeight(n);
     Field superflat(n);
+    // Highest layer height actually present at each pixel (weight > 2%), used
+    // later to keep boundary ridges from cresting far above the taller side of
+    // a transition. -1 means "no layer here", resolved to "no cap" below.
+    Field maxLayerHeight(n);
+    for (float &v : maxLayerHeight.data) {
+        v = -1.0f;
+    }
     for (int i = 0; i < numLayers; ++i) {
         const float h = static_cast<float>(layers.at(i).height);
         const bool isSuperflat = layers.at(i).style == QLatin1String("superflat");
@@ -594,10 +720,16 @@ QImage generate(const TerrainModel &terrain, int mapSize)
             if (isSuperflat) {
                 superflat.data[k] = std::min(1.0f, superflat.data[k] + w);
             }
+            if (w > 0.02f) {
+                maxLayerHeight.data[k] = std::max(maxLayerHeight.data[k], h);
+            }
         }
     }
     for (size_t k = 0; k < baseHeight.data.size(); ++k) {
         baseHeight.data[k] /= sumW.data[k];
+        if (maxLayerHeight.data[k] < 0.0f) {
+            maxLayerHeight.data[k] = 1.0f;
+        }
     }
 
     if (params.globalNoise) {
@@ -777,11 +909,22 @@ QImage generate(const TerrainModel &terrain, int mapSize)
 
     const float ridgeStrength = static_cast<float>(std::clamp(params.ridgeStrength, 0.0, 1.0));
 
+    // A boundary ridge may crest a little above the taller of the two layers
+    // it joins, but a transition should still read as climbing INTO the upper
+    // layer, not spiking well past it.
+    constexpr float kBoundaryOvershoot = 0.10f;
+
     Field finalHeight(n);
     for (size_t k = 0; k < finalHeight.data.size(); ++k) {
         const float suppression = 1.0f - 0.2f * slope.data[k] * slope.data[k];
-        const float slopeNoise = ridgeBand.data[k] * 0.42f * ridgeStrength * suppression
-                                 * (1.0f - passBlur.data[k]) * (1.0f - superflat.data[k]);
+        float slopeNoise = ridgeBand.data[k] * 0.42f * ridgeStrength * suppression
+                           * (1.0f - passBlur.data[k]) * (1.0f - superflat.data[k]);
+
+        const float ceiling =
+            std::min(1.0f, maxLayerHeight.data[k] + kBoundaryOvershoot * ridgeStrength);
+        const float headroom = ceiling - baseHeight.data[k] - styleNoise.data[k];
+        slopeNoise = std::clamp(slopeNoise, 0.0f, std::max(0.0f, headroom));
+
         finalHeight.data[k] =
             std::clamp(baseHeight.data[k] + styleNoise.data[k] + slopeNoise, 0.0f, 1.0f);
     }

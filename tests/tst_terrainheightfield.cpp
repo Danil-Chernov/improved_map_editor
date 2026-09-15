@@ -51,6 +51,13 @@ private slots:
      *        before re-peaking is what keeps the boundary textured).
      */
     void layerBoundaryIsRugged();
+
+    /**
+     * @brief A boundary ridge may crest a little above the taller layer, but
+     *        must not spike far past it — the transition should still read as
+     *        climbing into the upper layer.
+     */
+    void layerBoundaryDoesNotOvershoot();
 };
 
 namespace {
@@ -218,6 +225,34 @@ void TestTerrainHeightField::layerBoundaryIsRugged()
              qPrintable(QStringLiteral("interior sd %1 vs border sd %2")
                             .arg(interiorSd / 255.0)
                             .arg(borderSd / 255.0)));
+}
+
+void TestTerrainHeightField::layerBoundaryDoesNotOvershoot()
+{
+    TerrainModel terrain;
+    terrain.setLayerHeight(0, 0.2);
+    terrain.setLayerStyle(0, QStringLiteral("plain"));
+    const int hi = terrain.addLayer();
+    terrain.setLayerStyle(hi, QStringLiteral("plain"));
+    terrain.setLayerHeight(hi, 0.8);
+
+    terrain.setCurrentLayer(0);
+    terrain.brushLayer(0, QPointF(90, 128), 90, false, false, false);
+    terrain.brushLayer(hi, QPointF(170, 128), 90, false, false, false);
+
+    const QImage image = TerrainHeightField::generate(terrain, 64);
+
+    int maxV = 0;
+    for (int y = 0; y < image.height(); y += 2) {
+        const uchar *row = image.constScanLine(y);
+        for (int x = 0; x < image.width(); x += 2) {
+            maxV = std::max(maxV, int(row[x]));
+        }
+    }
+    const double peak = maxV / 255.0;
+    // 0.8 layer height + the 0.10 boundary-overshoot allowance, plus a little
+    // slack for the final light blur and the working-res -> export upscale.
+    QVERIFY2(peak < 0.94, qPrintable(QStringLiteral("peak height %1").arg(peak)));
 }
 
 QTEST_MAIN(TestTerrainHeightField)
