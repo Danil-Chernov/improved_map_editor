@@ -8,6 +8,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
+#include <QPainterPath>
 
 #include "core/building.h"
 #include "core/city.h"
@@ -164,26 +165,43 @@ void TerrainCanvas::paintEvent(QPaintEvent *)
     }
     widgetPainter.drawImage(fit, minimap);
 
-    // 2. Playable circle + border, in widget coordinates.
+    // 2. Playable circle + border, in widget coordinates. Each is stroked with
+    // a dark halo underneath the actual colour: a plain pen (especially the
+    // grey rect border) reads as part of the greyscale terrain and washes out
+    // over a dark "low" layer, easily mistaken for a data artifact rather than
+    // the UI overlay it is.
     const int mapSize = m_project != nullptr ? m_project->mapSize() : 64;
     const double span = mapSize + 2.0 * TerrainModel::kBorderCells;
     const double borderFrac = TerrainModel::kBorderCells / span;
 
     widgetPainter.setRenderHint(QPainter::Antialiasing, true);
-
-    QPen borderPen(QColor(150, 150, 150));
-    borderPen.setStyle(Qt::DashLine);
-    widgetPainter.setPen(borderPen);
     widgetPainter.setBrush(Qt::NoBrush);
+
     const QRectF playable = fit.adjusted(fit.width() * borderFrac, fit.height() * borderFrac,
                                          -fit.width() * borderFrac, -fit.height() * borderFrac);
-    widgetPainter.drawRect(playable);
 
-    QPen circlePen(QColor(60, 90, 200));
-    circlePen.setStyle(Qt::DashDotLine);
-    circlePen.setWidthF(1.6);
-    widgetPainter.setPen(circlePen);
-    widgetPainter.drawEllipse(playable);
+    auto strokeWithHalo = [&](const QPainterPath &path, const QColor &colour, Qt::PenStyle style,
+                              double width) {
+        QPen halo(QColor(0, 0, 0, 170));
+        halo.setStyle(style);
+        halo.setWidthF(width + 1.6);
+        widgetPainter.setPen(halo);
+        widgetPainter.drawPath(path);
+
+        QPen pen(colour);
+        pen.setStyle(style);
+        pen.setWidthF(width);
+        widgetPainter.setPen(pen);
+        widgetPainter.drawPath(path);
+    };
+
+    QPainterPath rectPath;
+    rectPath.addRect(playable);
+    strokeWithHalo(rectPath, QColor(200, 200, 200), Qt::DashLine, 1.2);
+
+    QPainterPath circlePath;
+    circlePath.addEllipse(playable);
+    strokeWithHalo(circlePath, QColor(100, 140, 255), Qt::DashDotLine, 1.6);
 
     // 3. Object-editor points, dim and inactive.
     if (m_project != nullptr) {
