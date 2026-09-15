@@ -917,13 +917,22 @@ QImage generate(const TerrainModel &terrain, int mapSize)
     Field finalHeight(n);
     for (size_t k = 0; k < finalHeight.data.size(); ++k) {
         const float suppression = 1.0f - 0.2f * slope.data[k] * slope.data[k];
-        float slopeNoise = ridgeBand.data[k] * 0.42f * ridgeStrength * suppression
-                           * (1.0f - passBlur.data[k]) * (1.0f - superflat.data[k]);
+        const float rawSlopeNoise = ridgeBand.data[k] * 0.42f * ridgeStrength * suppression
+                                    * (1.0f - passBlur.data[k]) * (1.0f - superflat.data[k]);
 
         const float ceiling =
             std::min(1.0f, maxLayerHeight.data[k] + kBoundaryOvershoot * ridgeStrength);
-        const float headroom = ceiling - baseHeight.data[k] - styleNoise.data[k];
-        slopeNoise = std::clamp(slopeNoise, 0.0f, std::max(0.0f, headroom));
+        const float headroom = std::max(0.0f, ceiling - baseHeight.data[k] - styleNoise.data[k]);
+
+        // Soft-clip toward the headroom instead of hard-clamping to it: a hard
+        // clamp flattens the whole crest to one identical value wherever the
+        // raw ridge would have exceeded it, reading as a lopped-off mesa. The
+        // exponential saturates smoothly — low ridge values pass through
+        // nearly unchanged, tall ones ease toward the ceiling without ever
+        // quite flattening out, so the peak stays rounded and keeps texture.
+        const float slopeNoise = headroom > 1e-4f
+                                     ? headroom * (1.0f - std::exp(-rawSlopeNoise / headroom))
+                                     : 0.0f;
 
         finalHeight.data[k] =
             std::clamp(baseHeight.data[k] + styleNoise.data[k] + slopeNoise, 0.0f, 1.0f);
