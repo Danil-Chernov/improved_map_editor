@@ -42,6 +42,15 @@ private slots:
      *        dune noise collapsing to a negligible amplitude).
      */
     void desertRidgeHasRelief();
+
+    /**
+     * @brief The boundary between two same-style layers of very different
+     *        height is rugged, not a smooth ramp (guards the slope/relief
+     *        ridge noise from collapsing — the ridge and relief envelope are
+     *        each independently peak-normalised, so gating one by the other
+     *        before re-peaking is what keeps the boundary textured).
+     */
+    void layerBoundaryIsRugged();
 };
 
 namespace {
@@ -74,6 +83,25 @@ QImage renderStyle(const QString &style, double angle)
     terrain.setLayerRidgeAngle(0, angle);
     terrain.brushLayer(0, QPointF(128, 128), 170, false, false, false);
     return TerrainHeightField::generate(terrain, 48);
+}
+
+/** @brief Standard deviation over an x-band of an image, full height. */
+double columnStdDev(const QImage &image, double xFrac0, double xFrac1)
+{
+    const int x0 = int(xFrac0 * image.width());
+    const int x1 = int(xFrac1 * image.width());
+    double sum = 0.0, sumSq = 0.0;
+    int count = 0;
+    for (int y = image.height() / 4; y < image.height() * 3 / 4; y += 2) {
+        const uchar *row = image.constScanLine(y);
+        for (int x = x0; x < x1; x += 2) {
+            sum += row[x];
+            sumSq += double(row[x]) * row[x];
+            ++count;
+        }
+    }
+    const double mean = sum / count;
+    return std::sqrt(std::max(0.0, sumSq / count - mean * mean));
 }
 
 }  // namespace
@@ -165,6 +193,31 @@ void TestTerrainHeightField::desertRidgeHasRelief()
              qPrintable(QStringLiteral("plain %1 vs desert_ridge %2")
                             .arg(plainSpread)
                             .arg(duneSpread)));
+}
+
+void TestTerrainHeightField::layerBoundaryIsRugged()
+{
+    TerrainModel terrain;
+    terrain.setLayerHeight(0, 0.15);
+    terrain.setLayerStyle(0, QStringLiteral("plain"));
+    const int hi = terrain.addLayer();
+    terrain.setLayerStyle(hi, QStringLiteral("plain"));
+    terrain.setLayerHeight(hi, 0.85);
+
+    // Two overlapping discs sharing a boundary band around minimap x ~ 60-105.
+    terrain.setCurrentLayer(0);
+    terrain.brushLayer(0, QPointF(90, 128), 90, false, false, false);
+    terrain.brushLayer(hi, QPointF(170, 128), 90, false, false, false);
+
+    const QImage image = TerrainHeightField::generate(terrain, 64);
+
+    const double interiorSd = columnStdDev(image, 0.02, 0.18);   // inside the low layer
+    const double borderSd = columnStdDev(image, 0.27, 0.38);     // the shared boundary
+
+    QVERIFY2(borderSd > interiorSd * 3.0,
+             qPrintable(QStringLiteral("interior sd %1 vs border sd %2")
+                            .arg(interiorSd / 255.0)
+                            .arg(borderSd / 255.0)));
 }
 
 QTEST_MAIN(TestTerrainHeightField)

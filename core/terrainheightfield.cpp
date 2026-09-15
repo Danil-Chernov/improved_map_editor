@@ -737,11 +737,13 @@ QImage generate(const TerrainModel &terrain, int mapSize)
         }
     }
 
-    // Slope-driven ridge noise (only where two layers of different height meet).
+    // Slope-driven ridge noise (only where two layers of different height meet)
+    // — this is what makes a boundary between a low and a high layer read as a
+    // mountain range rather than a ramp.
     Field slope = slopeMagnitude(baseHeight);
     Field slopeRidge(n);
     if (hasRelief) {
-        for (int d = 0; d < 4; ++d) {
+        for (int d = 0; d < 6; ++d) {
             const double a = QRandomGenerator::global()->generateDouble() * M_PI;
             Field r = directionalRidge(n, ridgeSigma * 0.8, ridgeWarp * 0.8, 3, a, rng);
             for (size_t k = 0; k < slopeRidge.data.size(); ++k) {
@@ -754,14 +756,32 @@ QImage generate(const TerrainModel &terrain, int mapSize)
         }
     }
 
+    // Gate the ridge texture to the transition band (relief alone — slope is
+    // applied separately below, via suppression), then re-peak it to its own
+    // maximum and gamma-lift it. slopeRidge's raw peak is unrelated random
+    // noise that can land anywhere in the image, and it is a sparse field
+    // (a ridge network is mostly valley, occasionally a crest); gating before
+    // normalising — and brightening the result — is what makes an actual layer
+    // boundary read as a rugged mountain range along its whole length instead
+    // of a smooth ramp with the odd faint fleck.
+    Field ridgeBand(n);
+    if (hasRelief) {
+        for (size_t k = 0; k < ridgeBand.data.size(); ++k) {
+            ridgeBand.data[k] = slopeRidge.data[k] * relief.data[k];
+        }
+        const double m = maxAbs(ridgeBand) + 1e-8;
+        for (float &v : ridgeBand.data) {
+            v = static_cast<float>(std::pow(std::max(0.0, v / m), 0.45));
+        }
+    }
+
     const float ridgeStrength = static_cast<float>(std::clamp(params.ridgeStrength, 0.0, 1.0));
 
     Field finalHeight(n);
     for (size_t k = 0; k < finalHeight.data.size(); ++k) {
         const float suppression = 1.0f - 0.2f * slope.data[k] * slope.data[k];
-        const float slopeNoise = slopeRidge.data[k] * slope.data[k] * 0.32f * ridgeStrength
-                                 * relief.data[k] * suppression * (1.0f - passBlur.data[k])
-                                 * (1.0f - superflat.data[k]);
+        const float slopeNoise = ridgeBand.data[k] * 0.42f * ridgeStrength * suppression
+                                 * (1.0f - passBlur.data[k]) * (1.0f - superflat.data[k]);
         finalHeight.data[k] =
             std::clamp(baseHeight.data[k] + styleNoise.data[k] + slopeNoise, 0.0f, 1.0f);
     }
