@@ -257,6 +257,12 @@ private slots:
     /** @brief Generates a heightfield and writes it to a chosen .tga file. */
     void on_btnGenerateTga_clicked();
 
+    /** @brief Toggles the terrain canvas between live colours and the generated TGA. */
+    void on_chkTerrainShowTga_toggled(bool checked);
+
+    /** @brief Toggles the object canvas's terrain background source. */
+    void on_chkObjectShowTga_toggled(bool checked);
+
     /** @brief Opens the guard-variant picker for the selected building slot. */
     void on_btnAssignSlotGuards_clicked();
 

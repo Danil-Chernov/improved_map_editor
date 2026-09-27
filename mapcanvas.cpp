@@ -7,14 +7,17 @@
 
 #include <QBrush>
 #include <QFontMetrics>
+#include <QGraphicsPixmapItem>
 #include <QGraphicsScene>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
+#include <QPixmap>
 #include <QPolygonF>
 #include <QResizeEvent>
 #include <QScrollBar>
+#include <QTransform>
 #include <QWheelEvent>
 #include <QtMath>
 
@@ -27,6 +30,8 @@
 #include "core/resourceslot.h"
 #include "core/startpoint.h"
 #include "core/symmetrymodel.h"
+#include "core/terrainminimap.h"
+#include "core/terrainmodel.h"
 
 namespace {
 
@@ -86,6 +91,8 @@ MapCanvas::MapCanvas(QWidget *parent)
     : QGraphicsView(parent)
     , m_scene(new QGraphicsScene(this))
     , m_project(nullptr)
+    , m_terrain(nullptr)
+    , m_showGeneratedTga(false)
     , m_mode(Mode::Place)
     , m_currentType(QStringLiteral("SmallCity"))
     , m_currentColor(0)
@@ -125,8 +132,12 @@ void MapCanvas::setProject(MapProject *project)
     if (m_project) {
         m_project->disconnect(this);
     }
+    if (m_terrain) {
+        m_terrain->disconnect(this);
+    }
 
     m_project = project;
+    m_terrain = project ? project->terrain() : nullptr;
     m_selectedId = 0;
     m_moveSourceId = 0;
     m_manualNavigation = false;
@@ -135,6 +146,10 @@ void MapCanvas::setProject(MapProject *project)
         connect(m_project, &MapProject::changed, this, &MapCanvas::rebuildScene);
         connect(m_project, &MapProject::symmetryChanged, this, &MapCanvas::rebuildScene);
         connect(m_project, &MapProject::mapSizeChanged, this, &MapCanvas::handleMapSizeChanged);
+        connect(m_project, &MapProject::heightfieldChanged, this, &MapCanvas::rebuildScene);
+    }
+    if (m_terrain) {
+        connect(m_terrain, &TerrainModel::changed, this, &MapCanvas::rebuildScene);
     }
 
     rebuildScene();
@@ -218,6 +233,15 @@ void MapCanvas::cancelMove()
         m_moveSourceId = 0;
         rebuildScene();
     }
+}
+
+void MapCanvas::setShowGeneratedTga(bool on)
+{
+    if (m_showGeneratedTga == on) {
+        return;
+    }
+    m_showGeneratedTga = on;
+    rebuildScene();
 }
 
 QPoint MapCanvas::cellAt(const QPoint &viewPos) const
@@ -551,6 +575,7 @@ void MapCanvas::drawCoordinateRuler(QPainter &painter)
 void MapCanvas::rebuildScene()
 {
     m_scene->clear();
+    addTerrainBackground();
 
     const int size = m_project ? m_project->mapSize() : MapGeometry::kMaxMapSize;
     const qreal extent = size * m_cellPixels;
@@ -727,6 +752,33 @@ void MapCanvas::rebuildScene()
 
         m_scene->addPolygon(diamond, patchPen, patchBrush);
     }
+}
+
+void MapCanvas::addTerrainBackground()
+{
+    if (!m_project || !m_terrain) {
+        return;
+    }
+
+    const int mapSize = m_project->mapSize();
+    const qreal extent = mapSize * m_cellPixels;
+
+    const bool useTga = m_showGeneratedTga && !m_project->lastHeightfield().isNull();
+    const QImage terrainSpace = useTga
+                                    ? m_project->lastHeightfield().convertToFormat(QImage::Format_RGB32)
+                                    : TerrainMinimap::compose(*m_terrain);
+
+    const QImage playable = TerrainMinimap::cropToPlayable(terrainSpace, mapSize);
+    if (playable.width() <= 0 || playable.height() <= 0) {
+        return;
+    }
+
+    const QPixmap pixmap = QPixmap::fromImage(playable);
+    QGraphicsPixmapItem *item = m_scene->addPixmap(pixmap);
+    item->setZValue(-1000.0);
+    item->setOpacity(0.55);
+    item->setTransform(
+        QTransform::fromScale(extent / pixmap.width(), extent / pixmap.height()));
 }
 
 void MapCanvas::fitGrid()

@@ -45,6 +45,17 @@ TerrainModel *MapProject::terrain() const
     return m_terrain;
 }
 
+const QImage &MapProject::lastHeightfield() const
+{
+    return m_lastHeightfield;
+}
+
+void MapProject::setLastHeightfield(const QImage &heightfield)
+{
+    m_lastHeightfield = heightfield;
+    emit heightfieldChanged();
+}
+
 const QVector<City> &MapProject::cities() const
 {
     return m_cities;
@@ -1280,8 +1291,13 @@ bool MapProject::loadFrom(const QJsonObject &json)
         intVectorFromJson(json.value(QStringLiteral("unusedStartVariants")).toArray());
     m_unusedStartVariants.resize(DifficultyModel::kLevelCount);
 
+    // A cached heightfield belongs to whatever project was open before;
+    // it is not part of the saved document, so drop it on load.
+    m_lastHeightfield = QImage();
+
     emit mapSizeChanged(m_mapSize);
     emit symmetryChanged();
     emit changed();
+    emit heightfieldChanged();
     return true;
 }

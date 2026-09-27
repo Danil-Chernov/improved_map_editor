@@ -67,6 +67,14 @@ public slots:
     /** @brief Mirrors strokes vertically. @param[in] on Whether to mirror. */
     void setSymmetryY(bool on);
 
+    /**
+     * @brief Chooses what the minimap shows: the live per-layer paint colours
+     *        (false, the default) or the last generated heightfield (true) —
+     *        the actual baked result, in grayscale, if one exists yet.
+     * @param[in] on Whether to show the generated heightfield.
+     */
+    void setShowGeneratedTga(bool on);
+
 protected:
     /**
      * @brief Composes the minimap, overlays and object markers.
@@ -113,6 +121,7 @@ private:
     int m_brushRadius;
     bool m_symmetryX;
     bool m_symmetryY;
+    bool m_showGeneratedTga;
 };
 
 #endif // TERRAINCANVAS_H

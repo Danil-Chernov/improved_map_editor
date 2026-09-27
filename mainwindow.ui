@@ -51,7 +51,7 @@
        <widget class="QWidget" name="mapColumn" native="true">
         <layout class="QVBoxLayout" name="mapLayout" stretch="0,0,1">
          <item>
-          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,1">
+          <layout class="QHBoxLayout" name="mapSizeRow" stretch="0,0,0,1">
            <item>
             <widget class="QLabel" name="labelMapSize">
              <property name="text">
@@ -66,6 +66,16 @@
              </property>
              <property name="maximum">
               <number>128</number>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QCheckBox" name="chkObjectShowTga">
+             <property name="toolTip">
+              <string>Показывать последнюю сгенерированную карту высот вместо цветов слоёв</string>
+             </property>
+             <property name="text">
+              <string>Фон — сген. TGA (вместо рисунка редактора)</string>
              </property>
             </widget>
            </item>
@@ -1860,6 +1870,16 @@
                </widget>
               </item>
               <item row="7" column="0" colspan="2">
+               <widget class="QCheckBox" name="chkTerrainShowTga">
+                <property name="toolTip">
+                 <string>Показывать последнюю сгенерированную карту высот вместо цветов слоёв на холсте</string>
+                </property>
+                <property name="text">
+                 <string>На холсте — сген. TGA (вместо рисунка)</string>
+                </property>
+               </widget>
+              </item>
+              <item row="8" column="0" colspan="2">
                <widget class="QLabel" name="lblTgaPreview">
                 <property name="minimumSize">
                  <size>

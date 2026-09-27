@@ -1261,9 +1261,13 @@ void MainWindow::syncFromProject()
     syncTerrainParams();
 
     // Any previously generated preview belongs to whatever project was open
-    // before; drop it rather than show a stale heightfield.
+    // before; drop it rather than show a stale heightfield. The canvases
+    // already fall back to the live drawing once lastHeightfield() is null,
+    // but reset the checkboxes too so their state does not lie about it.
     ui->lblTgaPreview->setPixmap(QPixmap());
     ui->lblTgaPreview->setText(tr("Превью появится здесь после генерации"));
+    ui->chkTerrainShowTga->setChecked(false);
+    ui->chkObjectShowTga->setChecked(false);
 }
 
 void MainWindow::on_actionNewProject_triggered()
@@ -1575,6 +1579,7 @@ void MainWindow::on_btnGenerateTga_clicked()
     QApplication::restoreOverrideCursor();
 
     updateTgaPreview(heightfield);
+    m_project->setLastHeightfield(heightfield);
 
     if (ok) {
         statusBar()->showMessage(
@@ -1583,6 +1588,16 @@ void MainWindow::on_btnGenerateTga_clicked()
         QMessageBox::warning(this, tr("Генерация TGA"),
                              tr("Не удалось записать файл:\n%1").arg(path));
     }
+}
+
+void MainWindow::on_chkTerrainShowTga_toggled(bool checked)
+{
+    ui->terrainView->setShowGeneratedTga(checked);
+}
+
+void MainWindow::on_chkObjectShowTga_toggled(bool checked)
+{
+    ui->mapView->setShowGeneratedTga(checked);
 }
 
 void MainWindow::updateTgaPreview(const QImage &heightfield)

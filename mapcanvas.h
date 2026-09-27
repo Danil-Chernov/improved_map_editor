@@ -12,10 +12,12 @@
 #include "core/defender.h"
 
 class MapProject;
+class QGraphicsPixmapItem;
 class QGraphicsScene;
 class QPaintEvent;
 class QPainter;
 class QWheelEvent;
+class TerrainModel;
 
 /**
  * @brief Interactive grid view for the game-object map.
@@ -122,6 +124,14 @@ public slots:
      */
     void cancelMove();
 
+    /**
+     * @brief Chooses what the dimmed terrain background shows: the live
+     *        per-layer paint colours (false, the default) or the last
+     *        generated heightfield (true), in grayscale, if one exists yet.
+     * @param[in] on Whether to show the generated heightfield.
+     */
+    void setShowGeneratedTga(bool on);
+
 signals:
     /**
      * @brief Emitted after the Select-mode selection changes.
@@ -176,11 +186,22 @@ protected:
 
 private:
     /**
-     * @brief Rebuilds every scene item (grid, playable circle, centre axes,
-     *        symmetry guides, buildings, start points, cities, building/resource
-     *        slots, resource patches) from the project. Does not change the zoom.
+     * @brief Rebuilds every scene item (terrain background, grid, playable
+     *        circle, centre axes, symmetry guides, buildings, start points,
+     *        cities, building/resource slots, resource patches) from the
+     *        project. Does not change the zoom.
      */
     void rebuildScene();
+
+    /**
+     * @brief Adds the dimmed terrain image as the bottom-most scene item.
+     *
+     * Called at the start of rebuildScene(), right after clearing the scene,
+     * so everything else draws on top of it. Crops the non-playable border
+     * ring off whichever source is active (see setShowGeneratedTga()) so it
+     * lines up with the object grid, which only spans the playable area.
+     */
+    void addTerrainBackground();
 
     /**
      * @brief Scales the scene rectangle to fill the viewport.
@@ -250,6 +271,8 @@ private:
 
     QGraphicsScene *m_scene;
     MapProject *m_project;
+    TerrainModel *m_terrain;
+    bool m_showGeneratedTga;
     Mode m_mode;
     QString m_currentType;
     int m_currentColor;

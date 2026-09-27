@@ -14,6 +14,7 @@
 #include "core/city.h"
 #include "core/mapproject.h"
 #include "core/startpoint.h"
+#include "core/terrainminimap.h"
 #include "core/terrainmodel.h"
 #include "core/terrainstylecatalog.h"
 
@@ -21,32 +22,6 @@ namespace {
 
 /** @brief Full minimap raster edge, in pixels. */
 constexpr int kMinimap = TerrainModel::kMinimapSize;
-
-/**
- * @brief Turns a coverage mask into a flat colour with per-pixel alpha.
- * @param[in] mask A Grayscale8 mask; the grey value becomes the coverage.
- * @param[in] colour The fill colour.
- * @return An ARGB image, @p colour where the mask is painted and transparent
- *         where it is not.
- */
-QImage tintedMask(const QImage &mask, const QColor &colour)
-{
-    const QImage src = mask.convertToFormat(QImage::Format_Grayscale8);
-    QImage out(src.size(), QImage::Format_ARGB32_Premultiplied);
-
-    const int r = colour.red();
-    const int g = colour.green();
-    const int b = colour.blue();
-    for (int y = 0; y < src.height(); ++y) {
-        const uchar *in = src.constScanLine(y);
-        QRgb *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
-        for (int x = 0; x < src.width(); ++x) {
-            const int a = in[x];  // grey level == coverage == alpha
-            dst[x] = qRgba(r * a / 255, g * a / 255, b * a / 255, a);
-        }
-    }
-    return out;
-}
 
 }  // namespace
 
@@ -59,6 +34,7 @@ TerrainCanvas::TerrainCanvas(QWidget *parent)
     , m_brushRadius(12)
     , m_symmetryX(false)
     , m_symmetryY(false)
+    , m_showGeneratedTga(false)
 {
     setMouseTracking(false);
     setMinimumSize(200, 200);
@@ -88,7 +64,17 @@ void TerrainCanvas::setProject(MapProject *project)
     }
     if (m_project != nullptr) {
         connect(m_project, &MapProject::changed, this, qOverload<>(&QWidget::update));
+        connect(m_project, &MapProject::heightfieldChanged, this, qOverload<>(&QWidget::update));
     }
+    update();
+}
+
+void TerrainCanvas::setShowGeneratedTga(bool on)
+{
+    if (m_showGeneratedTga == on) {
+        return;
+    }
+    m_showGeneratedTga = on;
     update();
 }
 
@@ -144,23 +130,35 @@ void TerrainCanvas::paintEvent(QPaintEvent *)
         return;
     }
 
-    // 1. Compose the minimap raster.
-    QImage minimap(kMinimap, kMinimap, QImage::Format_RGB32);
-    minimap.fill(QColor(38, 38, 38));
-    {
+    // 1. Compose the minimap raster: either the live per-layer paint colours
+    // (with the active layer highlighted), or — when toggled — the actual
+    // last generated heightfield, in grayscale, as a static reference. The
+    // model keeps updating from brush strokes either way; only the display
+    // freezes onto the baked image until toggled back.
+    const bool showTga =
+        m_showGeneratedTga && m_project != nullptr && !m_project->lastHeightfield().isNull();
+    QImage minimap;
+    if (showTga) {
+        minimap = m_project->lastHeightfield()
+                      .scaled(kMinimap, kMinimap, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                      .convertToFormat(QImage::Format_RGB32);
+    } else {
+        minimap = QImage(kMinimap, kMinimap, QImage::Format_RGB32);
+        minimap.fill(QColor(38, 38, 38));
         QPainter mp(&minimap);
         const QVector<TerrainLayer> &layers = m_terrain->layers();
         for (int i = 0; i < layers.size(); ++i) {
             const double alpha =
                 (i == m_terrain->currentLayer() && m_target == PaintTarget::Layer) ? 1.0 : 0.4;
             mp.setOpacity(alpha);
-            mp.drawImage(0, 0, tintedMask(layers.at(i).mask,
-                                          TerrainStyleCatalog::colorFor(layers.at(i).style)));
+            mp.drawImage(0, 0, TerrainMinimap::tintedMask(
+                                    layers.at(i).mask,
+                                    TerrainStyleCatalog::colorFor(layers.at(i).style)));
         }
 
         const double passAlpha = m_target == PaintTarget::Pass ? 0.75 : 0.35;
         mp.setOpacity(passAlpha);
-        mp.drawImage(0, 0, tintedMask(m_terrain->passMask(), QColor(77, 179, 255)));
+        mp.drawImage(0, 0, TerrainMinimap::tintedMask(m_terrain->passMask(), QColor(77, 179, 255)));
         mp.setOpacity(1.0);
     }
     widgetPainter.drawImage(fit, minimap);

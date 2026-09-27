@@ -43,6 +43,8 @@ qt_add_library(prebuild_map_core STATIC
     core/tgawriter.h
     core/terrainheightfield.cpp
     core/terrainheightfield.h
+    core/terrainminimap.cpp
+    core/terrainminimap.h
 )
 
 target_link_libraries(prebuild_map_core PUBLIC Qt::Core Qt::Gui)
@@ -131,6 +133,10 @@ if(BUILD_TESTING)
     qt_add_executable(tst_terrainheightfield tests/tst_terrainheightfield.cpp)
     target_link_libraries(tst_terrainheightfield PRIVATE Qt::Test prebuild_map_core)
     add_test(NAME tst_terrainheightfield COMMAND tst_terrainheightfield)
+
+    qt_add_executable(tst_terrainminimap tests/tst_terrainminimap.cpp)
+    target_link_libraries(tst_terrainminimap PRIVATE Qt::Test prebuild_map_core)
+    add_test(NAME tst_terrainminimap COMMAND tst_terrainminimap)
 
     qt_add_executable(tst_terraincanvas
         tests/tst_terraincanvas.cpp

@@ -6,6 +6,7 @@
 #ifndef MAPPROJECT_H
 #define MAPPROJECT_H
 
+#include <QImage>
 #include <QJsonObject>
 #include <QObject>
 #include <QStringList>
@@ -94,6 +95,17 @@ public:
      * @return Non-owning pointer to the child TerrainModel; never nullptr.
      */
     TerrainModel *terrain() const;
+
+    /**
+     * @brief The most recently generated terrain heightfield, if any.
+     *
+     * Session-only cache (not persisted by toJson()/loadFrom()) so the object
+     * and terrain editors can optionally show the actual baked result as a
+     * map background instead of the live per-layer paint colours.
+     * @return The last image passed to setLastHeightfield(), or a null QImage
+     *         if none has been generated yet this session.
+     */
+    const QImage &lastHeightfield() const;
 
     /**
      * @brief Serialises the entire project to a JSON object.
@@ -490,6 +502,12 @@ public slots:
      */
     bool removeResourceGroup(const QString &name);
 
+    /**
+     * @brief Caches the latest generated heightfield and notifies listeners.
+     * @param[in] heightfield Image just produced by TerrainHeightField::generate().
+     */
+    void setLastHeightfield(const QImage &heightfield);
+
 signals:
     /**
      * @brief Emitted after mapSize() changes.
@@ -506,6 +524,11 @@ signals:
      * @brief Emitted after any change that affects rendering.
      */
     void changed();
+
+    /**
+     * @brief Emitted after setLastHeightfield() replaces the cached heightfield.
+     */
+    void heightfieldChanged();
 
 private:
     /**
@@ -556,6 +579,7 @@ private:
     QStringList m_resourceGroups;
     QString m_currentResourceGroup;
     int m_currentResourceSize;
+    QImage m_lastHeightfield;
 };
 
 #endif // MAPPROJECT_H
