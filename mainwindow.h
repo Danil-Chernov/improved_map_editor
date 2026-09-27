@@ -18,6 +18,7 @@ class MainWindow;
 QT_END_NAMESPACE
 
 class MapProject;
+class QImage;
 class QListWidget;
 
 /**
@@ -379,6 +380,12 @@ private:
      * @brief Pushes the terrain generation parameters into their widgets.
      */
     void syncTerrainParams();
+
+    /**
+     * @brief Shows a downscaled heightfield in the generation panel.
+     * @param[in] heightfield The just-generated (or loaded) heightfield.
+     */
+    void updateTgaPreview(const QImage &heightfield);
 
     /**
      * @brief Rebuilds listBuildingSlots and the count label from the project.

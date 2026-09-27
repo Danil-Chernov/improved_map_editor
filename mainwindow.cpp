@@ -22,6 +22,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QPixmap>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSpinBox>
@@ -1258,6 +1259,11 @@ void MainWindow::syncFromProject()
     onSymmetryControlsChanged();
     syncTerrainLayerProps();
     syncTerrainParams();
+
+    // Any previously generated preview belongs to whatever project was open
+    // before; drop it rather than show a stale heightfield.
+    ui->lblTgaPreview->setPixmap(QPixmap());
+    ui->lblTgaPreview->setText(tr("Превью появится здесь после генерации"));
 }
 
 void MainWindow::on_actionNewProject_triggered()
@@ -1568,6 +1574,8 @@ void MainWindow::on_btnGenerateTga_clicked()
     const bool ok = TgaWriter::write32(path, heightfield);
     QApplication::restoreOverrideCursor();
 
+    updateTgaPreview(heightfield);
+
     if (ok) {
         statusBar()->showMessage(
             tr("Карта высот сохранена: %1 (%2×%2)").arg(path).arg(heightfield.width()), 5000);
@@ -1575,6 +1583,17 @@ void MainWindow::on_btnGenerateTga_clicked()
         QMessageBox::warning(this, tr("Генерация TGA"),
                              tr("Не удалось записать файл:\n%1").arg(path));
     }
+}
+
+void MainWindow::updateTgaPreview(const QImage &heightfield)
+{
+    // A downscaled preview is plenty to sanity-check the result without
+    // reopening the exported file in another program.
+    constexpr int kPreviewSize = 256;
+    const QPixmap pixmap = QPixmap::fromImage(
+        heightfield.scaled(kPreviewSize, kPreviewSize, Qt::KeepAspectRatio,
+                           Qt::SmoothTransformation));
+    ui->lblTgaPreview->setPixmap(pixmap);
 }
 
 void MainWindow::updateUnusedStatusLabel()
