@@ -11,8 +11,11 @@
 #include <QPainterPath>
 
 #include "core/building.h"
+#include "core/buildingslot.h"
 #include "core/city.h"
 #include "core/mapproject.h"
+#include "core/resourcepatch.h"
+#include "core/resourceslot.h"
 #include "core/startpoint.h"
 #include "core/terrainminimap.h"
 #include "core/terrainmodel.h"
@@ -223,6 +226,22 @@ void TerrainCanvas::paintEvent(QPaintEvent *)
             for (const QPoint &cell : c.cells) {
                 widgetPainter.drawEllipse(toWidget(cell), 2.4, 2.4);
             }
+        }
+        widgetPainter.setBrush(QColor(235, 150, 150, 120));
+        for (const BuildingSlot &s : m_project->buildingSlots()) {
+            for (const QPoint &cell : s.cells) {
+                widgetPainter.drawEllipse(toWidget(cell), 2.4, 2.4);
+            }
+        }
+        widgetPainter.setBrush(QColor(230, 205, 90, 120));
+        for (const ResourceSlot &s : m_project->resourceSlots()) {
+            for (const QPoint &cell : s.cells) {
+                widgetPainter.drawEllipse(toWidget(cell), 2.4, 2.4);
+            }
+        }
+        widgetPainter.setBrush(QColor(245, 175, 20, 130));
+        for (const ResourcePatch &p : m_project->resourcePatches()) {
+            widgetPainter.drawEllipse(toWidget(p.cell), 2.2, 2.2);
         }
     }
 }
